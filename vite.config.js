@@ -6,6 +6,10 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    watch: {
+      // O Vite não deve observar o backend Rust (target/ fica travado pelo Cargo no Windows)
+      ignored: ['**/src-tauri/**'],
+    },
   },
   build: {
     target: 'es2020',
