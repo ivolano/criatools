@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CRIATOOLS</title>
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+  <header>
+    <span class="brand">CRIATOOLS</span>
+  </header>
+
+  <main>
+    <div class="row">
+      <input id="url" placeholder="Cole o link do YouTube" autocomplete="off">
+      <button id="analyze">Analisar</button>
+    </div>
+
+    <div id="status" class="status"></div>
+
+    <section id="card" class="card" hidden>
+      <img id="thumb" class="thumb" alt="Thumbnail do vídeo" hidden>
+      <div id="title" class="title"></div>
+      <div id="meta" class="muted"></div>
+      <button id="saveThumb" class="ghost">Salvar thumbnail</button>
+    </section>
+
+    <section id="timeline" class="card" hidden>
+      <div class="grid2">
+        <label>Qualidade
+          <select id="quality">
+            <option value="0">Melhor disponível</option>
+          </select>
+        </label>
+        <label>Codec
+          <select id="codec">
+            <option value="h264">H.264</option>
+            <option value="h265">H.265</option>
+            <option value="prores">ProRes 422 HQ</option>
+            <option value="dnxhr">DNxHR HQ</option>
+            <option value="mjpeg">MJPEG (intra-frame)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="preview" id="preview">Pré-visualização do frame: próxima etapa</div>
+
+      <div class="range-head">
+        <span>Início <strong id="startLabel">0:00</strong></span>
+        <span id="clipLength" class="muted"></span>
+        <span>Fim <strong id="endLabel">0:00</strong></span>
+      </div>
+      <div class="dual">
+        <input type="range" id="start" min="0" max="0" step="1" value="0">
+        <input type="range" id="end" min="0" max="0" step="1" value="0">
+      </div>
+    </section>
+
+    <div class="folder">
+      <span class="muted">Pasta de download</span>
+      <div class="row">
+        <code id="folder">Nenhuma pasta escolhida</code>
+        <button id="pickFolder">Escolher</button>
+      </div>
+    </div>
+
+    <button id="dl" class="primary" disabled title="Próxima etapa">Baixar</button>
+  </main>
+
+  <footer>
+    <span id="tools" class="muted"></span>
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
