@@ -1,5 +1,6 @@
 # **CriaTOOLS**
 
+![Versão](https://img.shields.io/badge/vers%C3%A3o-0.1.0-2da44e)
 ![Status](https://img.shields.io/badge/status-em%20desenvolvimento-cf222e)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows-2da44e)
 
