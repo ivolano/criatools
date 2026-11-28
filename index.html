@@ -7,69 +7,206 @@
   <link rel="stylesheet" href="/src/styles.css">
 </head>
 <body>
-  <header>
-    <span class="brand">CRIATOOLS</span>
+  <!-- Filtros que deixam as linhas irregulares, como desenho à mão -->
+  <svg class="defs" aria-hidden="true">
+    <defs>
+      <filter id="rough" x="-6%" y="-6%" width="112%" height="112%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/>
+        <feDisplacementMap in="SourceGraphic" scale="4"/>
+      </filter>
+      <filter id="roughSoft" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="3"/>
+        <feDisplacementMap in="SourceGraphic" scale="2.2"/>
+      </filter>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="side">
+      <button id="back" class="btn ghost small" hidden>‹ Início</button>
+    </div>
+    <div class="brand-group">
+      <span class="brand">CRIATOOLS</span>
+      <span id="version" class="version"></span>
+    </div>
+    <div class="side"></div>
   </header>
 
-  <main>
-    <div class="row">
-      <input id="url" placeholder="Cole o link do YouTube" autocomplete="off">
-      <button id="analyze">Analisar</button>
-    </div>
-
-    <div id="status" class="status"></div>
-
-    <section id="card" class="card" hidden>
-      <img id="thumb" class="thumb" alt="Thumbnail do vídeo" hidden>
-      <div id="title" class="title"></div>
-      <div id="meta" class="muted"></div>
-      <button id="saveThumb" class="ghost">Salvar thumbnail</button>
+  <main class="stage">
+    <!-- Verificação de requisitos (só aparece se algo estiver faltando) -->
+    <section id="view-setup" class="view">
+      <div class="intro">
+        <h1>Antes de começar</h1>
+        <p class="muted">Verificamos se as ferramentas necessárias estão prontas. Se algo estiver faltando, você instala com um clique.</p>
+      </div>
+      <div id="reqs" class="reqs"></div>
+      <button id="recheck" class="btn ghost">Verificar novamente</button>
     </section>
 
-    <section id="timeline" class="card" hidden>
-      <div class="grid2">
-        <label>Qualidade
-          <select id="quality">
-            <option value="0">Melhor disponível</option>
-          </select>
-        </label>
-        <label>Codec
-          <select id="codec">
-            <option value="h264">H.264</option>
-            <option value="h265">H.265</option>
-            <option value="prores">ProRes 422 HQ</option>
-            <option value="dnxhr">DNxHR HQ</option>
-            <option value="mjpeg">MJPEG (intra-frame)</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="preview" id="preview">Pré-visualização do frame: próxima etapa</div>
-
-      <div class="range-head">
-        <span>Início <strong id="startLabel">0:00</strong></span>
-        <span id="clipLength" class="muted"></span>
-        <span>Fim <strong id="endLabel">0:00</strong></span>
-      </div>
-      <div class="dual">
-        <input type="range" id="start" min="0" max="0" step="1" value="0">
-        <input type="range" id="end" min="0" max="0" step="1" value="0">
+    <!-- Início: três funções independentes -->
+    <section id="view-home" class="view">
+      <div class="tiles">
+        <button class="glass tile" data-go="download">
+          <span class="logo-plate">
+            <img src="/src/assets/youtube-logo.webp" alt="YouTube">
+          </span>
+          <span class="tile-title">Baixar vídeos do YouTube</span>
+          <span class="tile-sub">Qualidade, formato e trecho</span>
+        </button>
+        <button class="glass tile" data-go="thumb">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <rect x="5" y="9" width="38" height="30" rx="6"/>
+            <circle cx="16" cy="19" r="3"/>
+            <path d="M5 33l11-10 8 7 5-4 14 11"/>
+          </svg>
+          <span class="tile-title">Salvar Thumbnails</span>
+          <span class="tile-sub">Imagem de capa do vídeo</span>
+        </button>
+        <button class="glass tile" data-go="convert">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M12 5h16l10 10v26a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>
+            <path d="M28 5v10h10"/>
+            <path d="M17 28h12m-4-4 4 4-4 4"/>
+          </svg>
+          <span class="tile-title">Converter arquivos</span>
+          <span class="tile-sub">Formato de edição</span>
+        </button>
       </div>
     </section>
 
-    <div class="folder">
-      <span class="muted">Pasta de download</span>
-      <div class="row">
-        <code id="folder">Nenhuma pasta escolhida</code>
-        <button id="pickFolder">Escolher</button>
+    <!-- Baixar vídeo -->
+    <section id="view-download" class="view">
+      <div class="field glass-field">
+        <input id="dl-url" class="pill-input" placeholder="Cole o link do YouTube" autocomplete="off">
+        <button id="dl-analyze" class="btn">Analisar</button>
       </div>
-    </div>
 
-    <button id="dl" class="primary" disabled title="Próxima etapa">Baixar</button>
+      <p id="dl-status" class="status"></p>
+
+      <article id="dl-card" class="glass info" hidden>
+        <img id="dl-thumb" class="thumb" alt="Thumbnail do vídeo" hidden>
+        <div class="info-text">
+          <div id="dl-title" class="title"></div>
+          <div id="dl-meta" class="muted"></div>
+          <button id="dl-savethumb" class="btn ghost small">Salvar thumbnail</button>
+        </div>
+      </article>
+
+      <div id="dl-options" class="stack" hidden>
+        <button class="disclose" data-target="p-quality" aria-expanded="false">
+          <span>Qualidade e formato</span>
+          <em id="sum-quality"></em>
+          <i class="chev">›</i>
+        </button>
+        <div id="p-quality" class="collapse"><div class="collapse-inner"><div class="panel glass">
+          <div class="grid2">
+            <label>Qualidade
+              <select id="dl-quality"><option value="0">Melhor disponível</option></select>
+            </label>
+            <label>Formato
+              <select id="dl-codec">
+                <option value="copy">Original (sem conversão)</option>
+                <option value="h264">H.264</option>
+                <option value="h265">H.265</option>
+                <option value="prores">ProRes 422 HQ</option>
+                <option value="dnxhr">DNxHR HQ</option>
+                <option value="mjpeg">MJPEG (intra-frame)</option>
+              </select>
+            </label>
+          </div>
+        </div></div></div>
+
+        <button class="disclose" data-target="p-trim" aria-expanded="false">
+          <span>Recorte</span>
+          <em id="sum-trim"></em>
+          <i class="chev">›</i>
+        </button>
+        <div id="p-trim" class="collapse"><div class="collapse-inner"><div class="panel glass">
+          <div class="frame glass-inset">
+            <img id="dl-frame" alt="" hidden>
+            <span id="dl-frame-msg" class="muted">Preparando pré-visualização…</span>
+          </div>
+          <div class="range-head">
+            <span>Início <strong id="startLabel">0:00</strong></span>
+            <span id="clipLength" class="muted"></span>
+            <span>Fim <strong id="endLabel">0:00</strong></span>
+          </div>
+          <div class="dual">
+            <input type="range" id="start" min="0" max="0" step="1" value="0" aria-label="Início do trecho">
+            <input type="range" id="end" min="0" max="0" step="1" value="0" aria-label="Fim do trecho">
+          </div>
+        </div></div></div>
+
+        <div class="action-row">
+          <button id="dl-go" class="btn primary">Baixar</button>
+        </div>
+        <div id="dl-progress" class="bar" hidden><div id="dl-bar" class="bar-fill"></div></div>
+        <p id="dl-result" class="status" hidden></p>
+      </div>
+    </section>
+
+    <!-- Salvar thumbnail -->
+    <section id="view-thumb" class="view">
+      <div class="field glass-field">
+        <input id="th-url" class="pill-input" placeholder="Cole o link do YouTube" autocomplete="off">
+        <button id="th-analyze" class="btn">Buscar</button>
+      </div>
+
+      <p id="th-status" class="status"></p>
+
+      <article id="th-card" class="glass info" hidden>
+        <img id="th-thumb" class="thumb" alt="Thumbnail do vídeo" hidden>
+        <div class="info-text">
+          <div id="th-title" class="title"></div>
+          <div id="th-meta" class="muted"></div>
+        </div>
+      </article>
+
+      <button id="th-save" class="btn primary wide" hidden>Salvar thumbnail</button>
+      <p id="th-result" class="status" hidden></p>
+    </section>
+
+    <!-- Converter arquivo -->
+    <section id="view-convert" class="view">
+      <button id="cv-pick" class="glass drop">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M12 5h16l10 10v26a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>
+          <path d="M28 5v10h10"/>
+        </svg>
+        <span id="cv-file-label">Escolher arquivo de vídeo</span>
+      </button>
+
+      <div class="field">
+        <label class="inline-label">Formato
+          <select id="cv-codec">
+            <option value="h264">H.264 (MP4)</option>
+            <option value="h265">H.265 (MP4)</option>
+            <option value="prores">ProRes 422 HQ (MOV)</option>
+            <option value="dnxhr">DNxHR HQ (MOV)</option>
+            <option value="mjpeg">MJPEG intra-frame (MOV)</option>
+          </select>
+        </label>
+        <button id="cv-go" class="btn primary">Converter</button>
+      </div>
+
+      <div id="cv-progress" class="bar" hidden><div id="cv-bar" class="bar-fill"></div></div>
+      <p id="cv-status" class="status"></p>
+      <p id="cv-result" class="status" hidden></p>
+    </section>
   </main>
 
-  <footer>
-    <span id="tools" class="muted"></span>
+  <!-- Pasta de destino: aparece só quando uma ação precisa dela -->
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-card glass">
+      <h2>Onde salvar?</h2>
+      <p class="muted">Escolha uma pasta. Você só precisa fazer isso uma vez.</p>
+      <button id="sheet-pick" class="btn primary wide">Escolher pasta</button>
+      <button id="sheet-cancel" class="btn ghost wide">Cancelar</button>
+    </div>
+  </div>
+
+  <footer class="foot">
+    <span id="footer"></span>
   </footer>
 
   <script type="module" src="/src/main.js"></script>

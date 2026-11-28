@@ -17,6 +17,12 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Download das ferramentas (yt-dlp e ffmpeg) com TLS embutido
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Imagens da pré-visualização enviadas ao frontend em base64
+base64 = "0.22"
+# Extração do ffmpeg.exe do pacote oficial
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 # Perfil enxuto: binário menor e menos memória em uso
 [profile.release]

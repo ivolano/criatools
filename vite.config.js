@@ -7,8 +7,8 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     watch: {
-      // O Vite não deve observar o backend Rust (target/ fica travado pelo Cargo no Windows)
-      ignored: ['**/src-tauri/**'],
+      // O Vite não deve observar o backend Rust: target/ é travado pelo Cargo no Windows
+      ignored: ['**/src-tauri/**', '**/node_modules/**'],
     },
   },
   build: {
