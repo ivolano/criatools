@@ -1,0 +1,55 @@
+name: Release
+
+# Gera o instalador do Windows e cria um rascunho de release com ele anexado.
+# Para publicar uma versão: envie uma tag com o número da versão (ex.: v0.2.0).
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache do Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Instalar dependências do projeto
+        run: npm ci
+
+      - name: Gerar o instalador e criar o rascunho da release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'CRIATOOLS ${{ github.ref_name }}'
+          releaseBody: |
+            ## Instalação
+
+            1. Baixe o arquivo **CRIATOOLS_..._x64-setup.exe** abaixo.
+            2. Execute o instalador. Ele não pede administrador.
+            3. Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar assim mesmo**. Isso acontece porque o app não tem certificado digital.
+            4. Ao abrir o CRIATOOLS pela primeira vez, ele instala sozinho o yt-dlp e o ffmpeg.
+
+            Requisito: Windows 10 ou 11 com WebView2 (normalmente já instalado).
+          releaseDraft: true
+          prerelease: false

@@ -10,6 +10,15 @@ Aplicativo para Windows que baixa vídeos do YouTube, permite escolher o trecho,
 
 ---
 
+## Instalar
+
+1. Acesse a aba **Releases** deste repositório e baixe o arquivo `CRIATOOLS_..._x64-setup.exe` da versão mais recente.
+2. Execute o instalador. Ele não pede administrador.
+3. Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar assim mesmo**. Isso acontece porque o app não tem certificado digital.
+4. Abra o CRIATOOLS. Na primeira vez, ele instala sozinho o yt-dlp e o ffmpeg.
+
+---
+
 ## Como o app funciona
 
 Ao abrir, o CRIATOOLS verifica se as ferramentas necessárias estão prontas:
@@ -118,11 +127,30 @@ A janela do aplicativo abre em modo de desenvolvimento.
 
 ## Como gerar o instalador
 
+Localmente, no Windows:
+
 ```
 npm run tauri build
 ```
 
 O instalador NSIS é gerado em `src-tauri/target/release/bundle/nsis/`. Ele instala o aplicativo sem exigir administrador.
+
+### Publicar uma nova versão no GitHub
+
+O workflow `.github/workflows/release.yml` gera o instalador em um Windows do próprio GitHub e cria um **rascunho de release** com ele anexado.
+
+1. Atualize a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json` (e no badge deste README).
+2. Faça o commit e crie a tag com o mesmo número:
+
+```
+git add .
+git commit -m "Versão 0.2.0"
+git tag v0.2.0
+git push
+git push origin v0.2.0
+```
+
+3. Na aba **Actions** do GitHub, acompanhe o job **Release**. Ao terminar, abra a aba **Releases**, confira o rascunho e clique em **Publish release**.
 
 ---
 
@@ -182,7 +210,7 @@ criatools/
 
 ## Observações
 
-- O **ffmpeg** instalado pelo app vem do build "release essentials" do gyan.dev. Confirme que a licença é GPL antes de redistribuir o aplicativo, porque o H.264 e o H.265 dependem do x264 e do x265.
+- O **ffmpeg** instalado pelo app vem do build "release essentials" do gyan.dev, licenciado sob **GPL v3**, porque inclui o x264 e o x265 (usados no H.264 e no H.265). Ele **não** vai dentro do instalador: o app baixa o ffmpeg da fonte oficial na primeira execução.
 - O **yt-dlp** precisa ser atualizado com frequência, porque o YouTube muda o funcionamento do site.
 - Os cookies do Chrome e do Edge são protegidos pelo navegador. Se a leitura direta falhar, use a opção de enviar um `cookies.txt`.
 - O **ícone** atual é provisório.
