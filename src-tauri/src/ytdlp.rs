@@ -1,4 +1,4 @@
-use crate::tools;
+use crate::{settings, tools};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -24,7 +24,9 @@ pub fn analyze(app: &AppHandle, url: &str) -> Result<VideoInfo, String> {
     let bin = tools::resolve(app, "yt-dlp");
 
     let out = tools::command(&bin)
-        .args(["-J", "--no-playlist", "--no-warnings", url])
+        .args(["-J", "--no-playlist", "--no-warnings"])
+        .args(settings::cookie_args(app))
+        .arg(url)
         .output()
         .map_err(|e| format!("não consegui executar o yt-dlp: {e}"))?;
 
@@ -72,8 +74,9 @@ pub fn save_thumbnail(app: &AppHandle, url: &str, folder: &str) -> Result<(), St
             "jpg",
             "--no-playlist",
             "--no-warnings",
-            "-o",
         ])
+        .args(settings::cookie_args(app))
+        .arg("-o")
         .arg(&template)
         .arg(url)
         .output()

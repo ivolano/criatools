@@ -7,20 +7,6 @@
   <link rel="stylesheet" href="/src/styles.css">
 </head>
 <body>
-  <!-- Filtros que deixam as linhas irregulares, como desenho à mão -->
-  <svg class="defs" aria-hidden="true">
-    <defs>
-      <filter id="rough" x="-6%" y="-6%" width="112%" height="112%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/>
-        <feDisplacementMap in="SourceGraphic" scale="4"/>
-      </filter>
-      <filter id="roughSoft" x="-10%" y="-10%" width="120%" height="120%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="3"/>
-        <feDisplacementMap in="SourceGraphic" scale="2.2"/>
-      </filter>
-    </defs>
-  </svg>
-
   <header class="topbar">
     <div class="side">
       <button id="back" class="btn ghost small" hidden>‹ Início</button>
@@ -29,7 +15,14 @@
       <span class="brand">CRIATOOLS</span>
       <span id="version" class="version"></span>
     </div>
-    <div class="side"></div>
+    <div class="side end">
+      <button id="settings-btn" class="icon-btn" aria-label="Configurações" title="Configurações" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+        </svg>
+      </button>
+    </div>
   </header>
 
   <main class="stage">
@@ -47,9 +40,11 @@
     <section id="view-home" class="view">
       <div class="tiles">
         <button class="glass tile" data-go="download">
-          <span class="logo-plate">
-            <img src="/src/assets/youtube-logo.webp" alt="YouTube">
-          </span>
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <rect x="5" y="9" width="38" height="26" rx="6"/>
+            <path d="M24 16v12m-5-5 5 5 5-5"/>
+            <path d="M16 43h16"/>
+          </svg>
           <span class="tile-title">Baixar vídeos do YouTube</span>
           <span class="tile-sub">Qualidade, formato e trecho</span>
         </button>
@@ -99,21 +94,11 @@
           <i class="chev">›</i>
         </button>
         <div id="p-quality" class="collapse"><div class="collapse-inner"><div class="panel glass">
-          <div class="grid2">
-            <label>Qualidade
-              <select id="dl-quality"><option value="0">Melhor disponível</option></select>
-            </label>
-            <label>Formato
-              <select id="dl-codec">
-                <option value="copy">Original (sem conversão)</option>
-                <option value="h264">H.264</option>
-                <option value="h265">H.265</option>
-                <option value="prores">ProRes 422 HQ</option>
-                <option value="dnxhr">DNxHR HQ</option>
-                <option value="mjpeg">MJPEG (intra-frame)</option>
-              </select>
-            </label>
-          </div>
+          <label>Qualidade
+            <select id="dl-quality"><option value="0">Melhor disponível</option></select>
+          </label>
+          <span class="section-label">Formato</span>
+          <div id="dl-codec-list" class="choices" data-value="copy"></div>
         </div></div></div>
 
         <button class="disclose" data-target="p-trim" aria-expanded="false">
@@ -131,11 +116,31 @@
             <span id="clipLength" class="muted"></span>
             <span>Fim <strong id="endLabel">0:00</strong></span>
           </div>
-          <div class="dual">
+          <div id="dual" class="dual">
+            <span class="rail rail-out-l"></span>
+            <span class="rail rail-sel"></span>
+            <span class="rail rail-out-r"></span>
             <input type="range" id="start" min="0" max="0" step="1" value="0" aria-label="Início do trecho">
             <input type="range" id="end" min="0" max="0" step="1" value="0" aria-label="Fim do trecho">
           </div>
         </div></div></div>
+
+        <!-- Processamento: aparece só quando a conversão vai acontecer -->
+        <section id="dl-hw" class="glass-inset hw" data-prefix="dl" hidden>
+          <div class="block-head">
+            <span class="hw-title">Processamento</span>
+            <button class="help-btn" data-help="dl-hw-help" aria-expanded="false" aria-label="Ajuda">?</button>
+          </div>
+          <p id="dl-hw-help" class="help-text" hidden>A GPU costuma ser bem mais rápida, mas pode gerar um arquivo maior para a mesma qualidade. O automático escolhe a GPU quando há uma compatível e usa o processador caso contrário.</p>
+          <div class="seg">
+            <button class="seg-btn active" data-hw-mode="auto" aria-pressed="true">Automático</button>
+            <button class="seg-btn" data-hw-mode="manual" aria-pressed="false">Manual</button>
+          </div>
+          <p id="dl-hw-hint" class="muted hw-hint"></p>
+          <label id="dl-hw-manual" class="hw-manual" hidden>Usar
+            <select id="dl-hw-select"></select>
+          </label>
+        </section>
 
         <div class="action-row">
           <button id="dl-go" class="btn primary">Baixar</button>
@@ -176,22 +181,72 @@
         <span id="cv-file-label">Escolher arquivo de vídeo</span>
       </button>
 
-      <div class="field">
-        <label class="inline-label">Formato
-          <select id="cv-codec">
-            <option value="h264">H.264 (MP4)</option>
-            <option value="h265">H.265 (MP4)</option>
-            <option value="prores">ProRes 422 HQ (MOV)</option>
-            <option value="dnxhr">DNxHR HQ (MOV)</option>
-            <option value="mjpeg">MJPEG intra-frame (MOV)</option>
-          </select>
+      <div class="stack">
+        <span class="section-label">Formato de saída</span>
+        <div id="cv-codec-list" class="choices" data-value="h264"></div>
+      </div>
+
+      <section id="cv-hw" class="glass-inset hw" data-prefix="cv" hidden>
+        <div class="block-head">
+          <span class="hw-title">Processamento</span>
+          <button class="help-btn" data-help="cv-hw-help" aria-expanded="false" aria-label="Ajuda">?</button>
+        </div>
+        <p id="cv-hw-help" class="help-text" hidden>A GPU costuma ser bem mais rápida, mas pode gerar um arquivo maior para a mesma qualidade. O automático escolhe a GPU quando há uma compatível e usa o processador caso contrário.</p>
+        <div class="seg">
+          <button class="seg-btn active" data-hw-mode="auto" aria-pressed="true">Automático</button>
+          <button class="seg-btn" data-hw-mode="manual" aria-pressed="false">Manual</button>
+        </div>
+        <p id="cv-hw-hint" class="muted hw-hint"></p>
+        <label id="cv-hw-manual" class="hw-manual" hidden>Usar
+          <select id="cv-hw-select"></select>
         </label>
+      </section>
+
+      <div class="action-row">
         <button id="cv-go" class="btn primary">Converter</button>
       </div>
 
       <div id="cv-progress" class="bar" hidden><div id="cv-bar" class="bar-fill"></div></div>
       <p id="cv-status" class="status"></p>
       <p id="cv-result" class="status" hidden></p>
+    </section>
+
+    <!-- Configurações gerais -->
+    <section id="view-settings" class="view">
+      <div class="intro">
+        <h1>Configurações</h1>
+      </div>
+
+      <article class="glass card-block">
+        <div class="block-head">
+          <h2>Cookies do YouTube</h2>
+          <button class="help-btn" data-help="cookie-help" aria-expanded="false" aria-label="O que é isso?">?</button>
+        </div>
+        <p id="cookie-help" class="help-text" hidden>
+          Alguns vídeos só abrem para quem está logado no YouTube, como vídeos com restrição de idade ou exclusivos para membros. Os cookies são o que comprova esse login.<br><br>
+          <strong>Opção 1:</strong> escolha o navegador em que você já entrou no YouTube. Se aparecer erro, feche esse navegador e tente de novo.<br>
+          <strong>Opção 2:</strong> exporte um arquivo <strong>cookies.txt</strong> com uma extensão do navegador (procure por "export cookies.txt") e envie aqui.<br><br>
+          Os cookies ficam só neste computador. Não compartilhe esse arquivo com ninguém.
+        </p>
+        <p id="cookie-status" class="muted"></p>
+        <div id="browser-list" class="browser-grid"></div>
+        <div class="btn-row">
+          <button id="cookie-none" class="btn ghost small">Não usar cookies</button>
+          <button id="cookie-upload" class="btn ghost small">Enviar cookies.txt</button>
+          <button id="cookie-remove" class="btn ghost small" hidden>Remover cookies enviados</button>
+        </div>
+        <p id="cookie-msg" class="status"></p>
+      </article>
+
+      <article class="glass card-block">
+        <div class="block-head">
+          <h2>Pasta de download</h2>
+        </div>
+        <p id="set-folder" class="muted"></p>
+        <div class="btn-row">
+          <button id="set-folder-btn" class="btn ghost small">Trocar pasta</button>
+        </div>
+      </article>
     </section>
   </main>
 

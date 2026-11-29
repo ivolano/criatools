@@ -1,4 +1,4 @@
-use crate::{convert, tools};
+use crate::{convert, settings, tools};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
@@ -18,6 +18,13 @@ pub struct Request {
     /// None = até o fim do vídeo
     pub end: Option<f64>,
     pub folder: String,
+    /// auto | cpu | nvenc | qsv | amf (só vale quando há recodificação)
+    #[serde(default = "default_hw")]
+    pub hw: String,
+}
+
+fn default_hw() -> String {
+    "auto".to_string()
 }
 
 #[derive(Serialize, Clone)]
@@ -94,6 +101,7 @@ fn download(app: &AppHandle, req: &Request, stage: &Path) -> Result<PathBuf, Str
     cmd.args(["--no-playlist", "--newline", "--no-warnings", "--no-part", "-f"])
         .arg(&format)
         .args(["--merge-output-format", "mp4"])
+        .args(settings::cookie_args(app))
         .arg("-o")
         .arg(stage.join("%(title).100B [%(id)s].%(ext)s"));
 
@@ -178,7 +186,7 @@ fn process(app: &AppHandle, req: &Request, folder: &Path, stage: &Path) -> Resul
 
     let temp_out = stage.join(format!("saida.{}", convert::extension(&req.codec)));
     emit(app, 0, "Convertendo…");
-    convert::encode(app, &source, &temp_out, &req.codec, cut.as_ref(), |p| {
+    convert::encode(app, &source, &temp_out, &req.codec, &req.hw, cut.as_ref(), |p| {
         emit(app, p, "Convertendo…")
     })?;
 

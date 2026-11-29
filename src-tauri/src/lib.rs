@@ -1,6 +1,8 @@
 mod convert;
 mod download;
+mod hw;
 mod preview;
+mod settings;
 mod setup;
 mod tools;
 mod ytdlp;
@@ -35,6 +37,26 @@ fn open_path(path: String) -> Result<(), String> {
     }
 }
 
+/// Abre o Explorer dentro da pasta do arquivo, com o próprio arquivo selecionado (Windows).
+#[tauri::command]
+fn reveal_file(path: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // raw_arg evita que o Rust envolva o caminho em aspas de forma que o Explorer não entende
+        std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{}\"", path))
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("mostrar arquivos no Explorer está disponível apenas no Windows".to_string())
+    }
+}
+
 #[tauri::command]
 async fn analyze(app: AppHandle, url: String) -> Result<ytdlp::VideoInfo, String> {
     tauri::async_runtime::spawn_blocking(move || ytdlp::analyze(&app, &url))
@@ -55,8 +77,9 @@ async fn convert_file(
     input: String,
     folder: String,
     codec: String,
+    hw: String,
 ) -> Result<String, String> {
-    convert::convert_file(app, input, folder, codec).await
+    convert::convert_file(app, input, folder, codec, hw).await
 }
 
 #[tauri::command]
@@ -80,6 +103,41 @@ async fn frame_at(app: AppHandle, path: String, seconds: f64) -> Result<String, 
         .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+fn get_settings(app: AppHandle) -> settings::View {
+    settings::get(&app)
+}
+
+#[tauri::command]
+fn save_settings(app: AppHandle, settings: settings::Settings) -> Result<(), String> {
+    settings::save(&app, settings)
+}
+
+#[tauri::command]
+fn detect_browsers() -> Vec<settings::BrowserInfo> {
+    settings::detect()
+}
+
+#[tauri::command]
+async fn import_cookies(app: AppHandle, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || settings::import(&app, &path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn remove_cookies(app: AppHandle) -> Result<(), String> {
+    settings::remove(&app)
+}
+
+/// Opções de processador/GPU para o codec pedido (testa os codificadores na primeira vez)
+#[tauri::command]
+async fn hardware_options(app: AppHandle, codec: String) -> Result<Vec<hw::HwOption>, String> {
+    tauri::async_runtime::spawn_blocking(move || hw::options(&app, &codec))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -87,12 +145,19 @@ pub fn run() {
             check_requirements,
             install_tool,
             open_path,
+            reveal_file,
             analyze,
             save_thumbnail,
             convert_file,
             download_video,
             prepare_preview,
-            frame_at
+            frame_at,
+            get_settings,
+            save_settings,
+            detect_browsers,
+            import_cookies,
+            remove_cookies,
+            hardware_options
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o CRIATOOLS");

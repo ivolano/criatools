@@ -1,4 +1,4 @@
-use crate::tools;
+use crate::{settings, tools};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
 use std::fs;
@@ -64,6 +64,7 @@ pub fn prepare(app: &AppHandle, url: &str, id: &str) -> Result<String, String> {
     cmd.args(["--no-playlist", "--newline", "--no-warnings", "--no-part"])
         .args(["-f", "bv*[height<=360]+ba/b[height<=360]/worst"])
         .args(["--merge-output-format", "mp4"])
+        .args(settings::cookie_args(app))
         .arg("-o")
         .arg(dir.join("proxy.%(ext)s"));
 

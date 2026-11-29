@@ -20,7 +20,13 @@ const state = {
   thInfo: null,
   // converter
   cvFile: '',
-  cvFolderUsed: '',
+  // processamento: modo ("auto" ou "manual") e dispositivo escolhido no manual
+  hw: {
+    dl: { mode: 'auto', device: 'cpu' },
+    cv: { mode: 'auto', device: 'cpu' },
+  },
+  hwCache: {}, // codec -> opções (promessa), para não testar as GPUs de novo
+  hwFor: { dl: '', cv: '' }, // codec que o bloco de processamento está mostrando
 };
 
 // Páginas oficiais e passos para instalar manualmente
@@ -44,6 +50,17 @@ const MANUAL = {
     'Volte aqui e clique em "Verificar novamente".',
   ],
 };
+
+// Formatos com a vantagem e a desvantagem de cada um para edição
+const CODECS_DL = [
+  { id: 'copy', name: 'Original', desc: 'Sem conversão. Rápido, mas pode pesar na edição.' },
+  { id: 'h264', name: 'H.264 · MP4', desc: 'Equilíbrio entre tamanho e leveza para editar.' },
+  { id: 'h265', name: 'H.265 · MP4', desc: 'Arquivo menor, porém mais pesado para editar.' },
+  { id: 'prores', name: 'ProRes 422 HQ · MOV', desc: 'Arquivo grande, mas muito leve para editar.' },
+  { id: 'dnxhr', name: 'DNxHR HQ · MOV', desc: 'Maior arquivo, mais leve para editar.' },
+  { id: 'mjpeg', name: 'MJPEG · MOV', desc: 'Arquivo grande, leve para editar, quadro a quadro.' },
+];
+const CODECS_CV = CODECS_DL.filter((c) => c.id !== 'copy');
 
 // ---------- utilitários ----------
 
@@ -83,26 +100,57 @@ function setBar(barFill, percent) {
   barFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
 }
 
-// Mostra um resultado com links de ação (abrir pasta, trocar pasta)
-function showResult(el, text, folder) {
+// Mostra um resultado com links de ação (abrir pasta, trocar pasta).
+// Com `file`, o botão abre a pasta já com o arquivo selecionado.
+function showResult(el, text, folder, file = '') {
   el.hidden = false;
+  el.className = 'status';
+  const openAttr = file ? `data-reveal-file="${esc(file)}"` : `data-open-folder="${esc(folder)}"`;
   el.innerHTML = `
     <span class="ok">${esc(text)}</span>
     <span class="result-links">
-      <button class="btn ghost small" data-open-folder="${esc(folder)}">Abrir pasta</button>
+      <button class="btn ghost small" ${openAttr}>Abrir pasta</button>
       <button class="btn ghost small" data-change-folder>Trocar pasta</button>
     </span>`;
 }
 
 // ---------- navegação ----------
 
-const VIEWS = ['setup', 'home', 'download', 'thumb', 'convert'];
+const VIEWS = ['setup', 'home', 'download', 'thumb', 'convert', 'settings'];
 
 function show(view) {
   for (const v of VIEWS) {
     $(`view-${v}`).classList.toggle('active', v === view);
   }
   $('back').hidden = view === 'home' || view === 'setup';
+  // A engrenagem só aparece na tela inicial
+  $('settings-btn').hidden = view !== 'home';
+}
+
+// ---------- escolha em linhas (formato) ----------
+
+function renderChoices(el, list, value) {
+  el.innerHTML = list
+    .map(
+      (c) => `
+      <button type="button" class="choice${c.id === value ? ' selected' : ''}" role="radio"
+        aria-checked="${c.id === value}" data-value="${esc(c.id)}">
+        <span class="choice-name">${esc(c.name)}</span>
+        <span class="choice-desc">${esc(c.desc)}</span>
+      </button>`,
+    )
+    .join('');
+  el.dataset.value = value;
+}
+
+function setChoice(el, value) {
+  el.dataset.value = value;
+  for (const b of $$('.choice', el)) {
+    const on = b.dataset.value === value;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-checked', String(on));
+  }
+  el.dispatchEvent(new CustomEvent('choicechange', { bubbles: true }));
 }
 
 // ---------- pasta de destino: só aparece quando uma ação precisa dela ----------
@@ -240,7 +288,75 @@ function renderInfo(prefix, info) {
   $(`${prefix}-card`).hidden = false;
 }
 
+// ---------- processamento: GPU ou CPU ----------
+
+// H.264 e H.265 podem usar GPU; os outros formatos sempre usam o processador
+function hwCodecFor(codec) {
+  return codec === 'copy' ? 'h264' : codec;
+}
+
+function usesHardware(codec) {
+  return codec === 'h264' || codec === 'h265';
+}
+
+function hwValue(prefix) {
+  const h = state.hw[prefix];
+  return h.mode === 'auto' ? 'auto' : h.device;
+}
+
+function setHwMode(prefix, mode) {
+  state.hw[prefix].mode = mode;
+  const block = $(`${prefix}-hw`);
+  for (const b of $$('[data-hw-mode]', block)) {
+    const on = b.dataset.hwMode === mode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+  $(`${prefix}-hw-manual`).hidden = mode !== 'manual';
+  $(`${prefix}-hw-hint`).hidden = mode === 'manual';
+}
+
+// Mostra ou esconde o bloco e carrega as opções de GPU do codec pedido
+// Só recarrega as opções quando o bloco aparece ou o formato muda (o slider chama isto a cada movimento)
+function toggleHw(prefix, show, codec) {
+  const block = $(`${prefix}-hw`);
+  const wasHidden = block.hidden;
+  block.hidden = !show;
+  if (show && (wasHidden || state.hwFor[prefix] !== codec)) loadHardware(prefix, codec);
+}
+
+async function loadHardware(prefix, codec) {
+  state.hwFor[prefix] = codec;
+  const hint = $(`${prefix}-hw-hint`);
+  const select = $(`${prefix}-hw-select`);
+
+  if (!state.hwCache[codec]) {
+    hint.textContent = 'Verificando GPUs…';
+    state.hwCache[codec] = invoke('hardware_options', { codec }).catch(() => [
+      { id: 'cpu', label: 'Processador (CPU)' },
+    ]);
+  }
+
+  const opts = await state.hwCache[codec];
+  // O formato pode ter mudado enquanto as GPUs eram verificadas
+  if (state.hwFor[prefix] !== codec) return;
+
+  const current = state.hw[prefix].device;
+  select.innerHTML = opts.map((o) => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join('');
+  state.hw[prefix].device = opts.some((o) => o.id === current) ? current : 'cpu';
+  select.value = state.hw[prefix].device;
+
+  hint.textContent =
+    opts.length > 1
+      ? `No automático, usa ${opts[1].label}.`
+      : 'No automático, usa o processador (CPU), pois nenhuma GPU compatível foi encontrada.';
+}
+
 // ---------- baixar vídeo ----------
+
+function downloadCodec() {
+  return $('dl-codec-list').dataset.value;
+}
 
 function setFrameMessage(text) {
   $('dl-frame-msg').textContent = text;
@@ -294,15 +410,30 @@ async function preparePreview(info) {
   }
 }
 
+function isFullClip() {
+  const start = Number($('start').value);
+  const end = Number($('end').value);
+  return start === 0 && end >= Number($('end').max);
+}
+
+// Mostra o bloco de GPU só quando a conversão vai de fato acontecer
+function syncDownloadHw() {
+  const codec = downloadCodec();
+  const encodes = codec !== 'copy' || !isFullClip();
+  const hwCodec = hwCodecFor(codec);
+  toggleHw('dl', encodes && usesHardware(hwCodec), hwCodec);
+}
+
 function updateDownloadSummaries() {
+  const codec = CODECS_DL.find((c) => c.id === downloadCodec());
   const quality = $('dl-quality').selectedOptions[0]?.textContent ?? '';
-  const codec = $('dl-codec').selectedOptions[0]?.textContent ?? '';
-  $('sum-quality').textContent = `${quality} · ${codec}`;
+  $('sum-quality').textContent = `${quality} · ${codec?.name ?? ''}`;
 
   const start = Number($('start').value);
   const end = Number($('end').value);
-  const full = start === 0 && end >= Number($('end').max);
-  $('sum-trim').textContent = full ? 'vídeo inteiro' : `${fmtTime(start)} – ${fmtTime(end)}`;
+  $('sum-trim').textContent = isFullClip() ? 'vídeo inteiro' : `${fmtTime(start)} – ${fmtTime(end)}`;
+
+  syncDownloadHw();
 }
 
 function updateRange() {
@@ -311,6 +442,14 @@ function updateRange() {
   $('startLabel').textContent = fmtTime(start);
   $('endLabel').textContent = fmtTime(end);
   $('clipLength').textContent = `Trecho ${fmtTime(end - start)}`;
+
+  // Partes da linha fora da seleção escurecem conforme crescem
+  const max = Number($('end').max) || 1;
+  const dual = $('dual');
+  dual.style.setProperty('--s', (start / max) * 100);
+  dual.style.setProperty('--e', (end / max) * 100);
+  dual.style.setProperty('--lo', 1 - 0.8 * (start / max));
+  dual.style.setProperty('--ro', 1 - 0.8 * ((max - end) / max));
   updateDownloadSummaries();
 }
 
@@ -385,32 +524,105 @@ async function downloadVideo() {
 
   const start = Number($('start').value);
   const endValue = Number($('end').value);
-  const full = start === 0 && endValue >= Number($('end').max);
+  const full = isFullClip();
 
   const req = {
     url: state.dlUrl,
     height: Number($('dl-quality').value) || 0,
-    codec: $('dl-codec').value,
+    codec: downloadCodec(),
     start,
     end: full ? null : endValue,
     folder,
+    hw: hwValue('dl'),
   };
 
   $('dl-go').disabled = true;
   $('dl-result').hidden = true;
   $('dl-progress').hidden = false;
   setBar($('dl-bar'), 0);
+  $('view-download').classList.add('busy');
 
   try {
     const out = await invoke('download_video', { req });
     setBar($('dl-bar'), 100);
-    showResult($('dl-result'), `Salvo: ${baseName(out)}`, folder);
+    showResult($('dl-result'), `Vídeo baixado com sucesso: ${baseName(out)}`, folder, out);
   } catch (e) {
     $('dl-progress').hidden = true;
-    setStatus($('dl-status'), String(e), 'err');
+    setStatus($('dl-status'), '');
+    showDownloadError(String(e));
   } finally {
     $('dl-go').disabled = false;
+    $('view-download').classList.remove('busy');
   }
+}
+
+// Traduz a mensagem técnica do yt-dlp/ffmpeg em motivo e ação para a pessoa
+const ERROR_RULES = [
+  [
+    /\bage\b|age-restricted|sign in|login|members|confirm your age|cookies/i,
+    'o vídeo exige login ou confirmação de idade',
+    'Vá em Configurações (engrenagem), escolha um navegador em que você esteja logado no YouTube ou envie um cookies.txt.',
+  ],
+  [
+    /requested format|format is not available/i,
+    'a qualidade escolhida não existe neste vídeo',
+    'Escolha "Melhor disponível" em Qualidade e tente de novo.',
+  ],
+  [
+    /private|unavailable|removed|does not exist|not available/i,
+    'o vídeo está privado, removido ou indisponível',
+    'Confira se o link abre no navegador. Se o vídeo for seu ou exclusivo da sua conta, use os cookies em Configurações.',
+  ],
+  [
+    /403|429|too many requests|forbidden/i,
+    'o YouTube recusou o acesso por enquanto',
+    'Aguarde alguns minutos e tente de novo. Se continuar, atualize o yt-dlp.',
+  ],
+  [
+    /unable to extract|nsig|signature|unsupported url/i,
+    'o yt-dlp não conseguiu ler a página do vídeo',
+    'Atualize o yt-dlp pela tela de verificação: o YouTube muda com frequência e a versão nova costuma resolver.',
+  ],
+  [
+    /no space|disk full/i,
+    'falta espaço no disco',
+    'Libere espaço ou escolha outra pasta de download.',
+  ],
+  [
+    /permission denied|access is denied|acesso negado/i,
+    'o app não tem permissão para salvar nesta pasta',
+    'Escolha outra pasta de download.',
+  ],
+  [
+    /ffmpeg|encoder|codec|nvenc|qsv|amf|conversão/i,
+    'a conversão do vídeo falhou',
+    'Tente outro formato ou escolha "Processador (CPU)" em Processamento > Manual.',
+  ],
+  [
+    /não consegui executar|não encontrado|not found/i,
+    'uma ferramenta necessária não foi encontrada',
+    'Volte à tela inicial e confira o yt-dlp e o ffmpeg na verificação.',
+  ],
+];
+
+function explainError(raw) {
+  const hit = ERROR_RULES.find(([pattern]) => pattern.test(raw));
+  if (hit) return { reason: hit[1], action: hit[2] };
+  return {
+    reason: 'ocorreu um erro inesperado',
+    action: 'Tente de novo. Se o erro voltar, confira se o link está completo e copie a mensagem de detalhe.',
+  };
+}
+
+function showDownloadError(raw) {
+  const { reason, action } = explainError(raw);
+  const el = $('dl-result');
+  el.hidden = false;
+  el.className = 'status result-error';
+  el.innerHTML = `
+    <span>Erro ao baixar: ${esc(reason)}.</span>
+    <span class="result-tip">O que fazer: ${esc(action)}</span>
+    <span class="result-raw">Detalhe: ${esc(raw)}</span>`;
 }
 
 // ---------- salvar thumbnail ----------
@@ -465,6 +677,11 @@ async function analyzeThumb() {
 
 // ---------- converter arquivo ----------
 
+function syncConvertHw() {
+  const codec = $('cv-codec-list').dataset.value;
+  toggleHw('cv', usesHardware(codec), codec);
+}
+
 async function pickConvertFile() {
   const file = await open({
     multiple: false,
@@ -498,15 +715,87 @@ async function convert() {
     const out = await invoke('convert_file', {
       input: state.cvFile,
       folder,
-      codec: $('cv-codec').value,
+      codec: $('cv-codec-list').dataset.value,
+      hw: hwValue('cv'),
     });
     setBar($('cv-bar'), 100);
     setStatus($('cv-status'), '');
-    showResult($('cv-result'), `Convertido: ${baseName(out)}`, folder);
+    showResult($('cv-result'), `Convertido: ${baseName(out)}`, folder, out);
   } catch (e) {
     setStatus($('cv-status'), String(e), 'err');
   } finally {
     $('cv-go').disabled = false;
+  }
+}
+
+// ---------- configurações: cookies e pasta ----------
+
+function browserStatusText(cfg, browsers) {
+  if (cfg.cookie_mode === 'browser') {
+    const label = browsers.find((b) => b.id === cfg.browser)?.label ?? cfg.browser;
+    return `Usando os cookies do ${label}.`;
+  }
+  if (cfg.cookie_mode === 'file') {
+    return cfg.file_present
+      ? 'Usando o arquivo cookies.txt enviado.'
+      : 'Nenhum arquivo cookies.txt enviado.';
+  }
+  return 'Nenhum cookie em uso. Vídeos com restrição de idade ou só para membros podem não baixar.';
+}
+
+async function refreshSettings() {
+  const [cfg, browsers] = await Promise.all([invoke('get_settings'), invoke('detect_browsers')]);
+
+  const list = $('browser-list');
+  list.innerHTML = browsers
+    .map((b) => {
+      const on = cfg.cookie_mode === 'browser' && cfg.browser === b.id;
+      return `
+        <button type="button" class="choice${on ? ' selected' : ''}${b.found ? '' : ' dim'}"
+          role="radio" aria-checked="${on}" data-browser="${esc(b.id)}">
+          <span class="choice-name">${esc(b.label)}</span>
+          <span class="choice-desc">${b.found ? 'encontrado' : 'não encontrado'}</span>
+        </button>`;
+    })
+    .join('');
+
+  $('cookie-status').textContent = browserStatusText(cfg, browsers);
+  $('cookie-remove').hidden = !cfg.file_present;
+  $('set-folder').textContent = state.folder || 'Nenhuma pasta escolhida ainda.';
+}
+
+async function saveCookieSettings(settings, okText) {
+  try {
+    await invoke('save_settings', { settings });
+    await refreshSettings();
+    setStatus($('cookie-msg'), okText, 'ok');
+  } catch (e) {
+    setStatus($('cookie-msg'), String(e), 'err');
+  }
+}
+
+async function uploadCookies() {
+  const file = await open({
+    multiple: false,
+    filters: [{ name: 'Cookies', extensions: ['txt'] }],
+  });
+  if (!file) return;
+  try {
+    await invoke('import_cookies', { path: file });
+    await refreshSettings();
+    setStatus($('cookie-msg'), 'cookies.txt enviado e ativado.', 'ok');
+  } catch (e) {
+    setStatus($('cookie-msg'), String(e), 'err');
+  }
+}
+
+async function removeCookies() {
+  try {
+    await invoke('remove_cookies');
+    await refreshSettings();
+    setStatus($('cookie-msg'), 'Cookies enviados removidos.', 'ok');
+  } catch (e) {
+    setStatus($('cookie-msg'), String(e), 'err');
   }
 }
 
@@ -523,12 +812,22 @@ function toggleSection(btn) {
 function bindEvents() {
   $('back').onclick = () => show('home');
 
+  $('settings-btn').onclick = async () => {
+    setStatus($('cookie-msg'), '');
+    show('settings');
+    await refreshSettings();
+  };
+
   $('recheck').onclick = async () => {
     if (await checkRequirements()) show('home');
   };
 
   $$('[data-go]').forEach((btn) => {
-    btn.onclick = () => show(btn.dataset.go);
+    btn.onclick = () => {
+      if (btn.dataset.go === 'download') syncDownloadHw();
+      if (btn.dataset.go === 'convert') syncConvertHw();
+      show(btn.dataset.go);
+    };
   });
 
   // Setup
@@ -552,16 +851,54 @@ function bindEvents() {
     }
   });
 
-  // Ações de resultado (vale para qualquer tela)
+  // Ações de resultado, botões de ajuda e modo de processamento (valem para qualquer tela)
   document.addEventListener('click', async (e) => {
     const openBtn = e.target.closest('[data-open-folder]');
     if (openBtn) return invoke('open_path', { path: openBtn.dataset.openFolder });
 
+    const revealBtn = e.target.closest('[data-reveal-file]');
+    if (revealBtn) return invoke('reveal_file', { path: revealBtn.dataset.revealFile });
+
     if (e.target.closest('[data-change-folder]')) {
       const dir = await chooseFolder();
       if (dir) setFolder(dir);
+      return;
+    }
+
+    const help = e.target.closest('[data-help]');
+    if (help) {
+      const text = $(help.dataset.help);
+      text.hidden = !text.hidden;
+      help.setAttribute('aria-expanded', String(!text.hidden));
+      return;
+    }
+
+    const hwMode = e.target.closest('[data-hw-mode]');
+    if (hwMode) {
+      const prefix = hwMode.closest('.hw').dataset.prefix;
+      setHwMode(prefix, hwMode.dataset.hwMode);
+      return;
+    }
+
+    const browser = e.target.closest('[data-browser]');
+    if (browser) {
+      return saveCookieSettings(
+        { cookie_mode: 'browser', browser: browser.dataset.browser },
+        `Cookies do navegador ativados.`,
+      );
     }
   });
+
+  // Escolha de formato em linhas
+  for (const id of ['dl-codec-list', 'cv-codec-list']) {
+    $(id).addEventListener('click', (e) => {
+      const choice = e.target.closest('.choice');
+      if (choice) setChoice($(id), choice.dataset.value);
+    });
+  }
+
+  $('dl-hw-select').onchange = (e) => { state.hw.dl.device = e.target.value; };
+  $('cv-hw-select').onchange = (e) => { state.hw.cv.device = e.target.value; };
 
   // Seções recolhíveis
   $$('.disclose').forEach((btn) => {
@@ -575,6 +912,19 @@ function bindEvents() {
   };
   $('sheet-cancel').onclick = () => closeSheet('');
 
+  // Configurações
+  $('cookie-none').onclick = () =>
+    saveCookieSettings({ cookie_mode: 'none', browser: '' }, 'Cookies desligados.');
+  $('cookie-upload').onclick = uploadCookies;
+  $('cookie-remove').onclick = removeCookies;
+  $('set-folder-btn').onclick = async () => {
+    const dir = await chooseFolder();
+    if (dir) {
+      setFolder(dir);
+      $('set-folder').textContent = dir;
+    }
+  };
+
   // Baixar
   $('dl-analyze').onclick = analyzeDownload;
   $('dl-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') analyzeDownload(); });
@@ -582,7 +932,7 @@ function bindEvents() {
   $('dl-savethumb').onclick = () =>
     saveThumbnail(state.dlUrl, $('dl-status'), $('dl-savethumb'), $('dl-result'));
   $('dl-quality').onchange = updateDownloadSummaries;
-  $('dl-codec').onchange = updateDownloadSummaries;
+  $('dl-codec-list').addEventListener('choicechange', updateDownloadSummaries);
   $('start').addEventListener('input', onStartInput);
   $('end').addEventListener('input', onEndInput);
 
@@ -595,6 +945,7 @@ function bindEvents() {
   // Converter
   $('cv-pick').onclick = pickConvertFile;
   $('cv-go').onclick = convert;
+  $('cv-codec-list').addEventListener('choicechange', syncConvertHw);
 
   // Progresso vindo do Rust
   listen('install-progress', (e) => {
@@ -625,6 +976,9 @@ function bindEvents() {
 // ---------- inicialização ----------
 
 async function startup() {
+  renderChoices($('dl-codec-list'), CODECS_DL, 'copy');
+  renderChoices($('cv-codec-list'), CODECS_CV, 'h264');
+
   bindEvents();
   updateDownloadSummaries();
 
