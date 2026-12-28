@@ -1,12 +1,14 @@
 # **CRIATOOLS**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-0.2.0-2da44e)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-0.3.0-2da44e)
 ![Status](https://img.shields.io/badge/status-em%20desenvolvimento-cf222e)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows-2da44e)
 
 Aplicativo para Windows que baixa vídeos do YouTube, permite escolher o trecho, converte para formatos de edição e salva o resultado em uma pasta. Feito com [Tauri](https://tauri.app), para ser leve e ter uma interface simples.
 
 > **Uso pessoal.** Antes de baixar qualquer conteúdo, confira os termos do YouTube e os direitos sobre o material.
+
+> **Uso de IA.** Este projeto foi desenvolvido com auxílio de inteligência artificial. Veja a seção [Uso de inteligência artificial](#uso-de-inteligência-artificial).
 
 ---
 
@@ -16,6 +18,8 @@ Aplicativo para Windows que baixa vídeos do YouTube, permite escolher o trecho,
 2. Execute o instalador. Ele não pede administrador.
 3. Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar assim mesmo**. Isso acontece porque o app não tem certificado digital.
 4. Abra o CRIATOOLS. Na primeira vez, ele instala sozinho o yt-dlp e o ffmpeg.
+
+Depois, o app avisa quando há uma versão nova. Basta clicar em **Atualizar agora** e confirmar. Também é possível verificar manualmente em **Configurações > Atualizações**.
 
 ---
 
@@ -98,8 +102,13 @@ A mesma tela guarda a **pasta de download**, que também pode ser trocada por l�
 | Baixar o vídeo (qualidade e formato escolhidos) | Implementado, ainda não testado no Windows |
 | Recortar o trecho com ffmpeg | Implementado, ainda não testado no Windows |
 | Pré-visualização do frame ao arrastar (proxy de 360p) | Implementado, ainda não testado no Windows |
+| Cancelar download em andamento (encerra yt-dlp e ffmpeg e apaga os parciais) | Implementado, ainda não testado no Windows |
+| Formato H.264 · MP4 sem conversão, quando o YouTube oferece (áudio em AAC) | Implementado, ainda não testado no Windows |
+| Corte exato (recodifica) ou aproximado (sem recodificar), nas opções Original e H.264 nativo | Implementado, ainda não testado no Windows |
+| Botão "Abrir pasta" seleciona o arquivo no Explorer | Implementado, ainda não testado no Windows |
+| Instalador NSIS e rascunho de release pelo GitHub Actions | Implementado, ainda não testado (primeira tag) |
+| Atualização automática: verifica ao abrir e pelo botão, com confirmação | Implementado, depende da chave de assinatura e do repositório público |
 | Escolha automática do caminho mais rápido de download | Pendente |
-| Botão para cancelar uma operação em andamento | Pendente |
 
 ---
 
@@ -134,6 +143,26 @@ npm run tauri build
 ```
 
 O instalador NSIS é gerado em `src-tauri/target/release/bundle/nsis/`. Ele instala o aplicativo sem exigir administrador.
+
+### Configurar a atualização automática (uma vez)
+
+O app só aceita atualizações assinadas com uma chave própria do projeto.
+
+1. Gere o par de chaves no seu computador:
+
+```
+npm run tauri signer generate -- -w %USERPROFILE%\.tauri\criatools.key
+```
+
+2. Copie o conteúdo do arquivo `criatools.key.pub` para o campo `pubkey`, em `src-tauri/tauri.conf.json`.
+3. No GitHub, em **Settings > Secrets and variables > Actions**, crie dois segredos:
+   - `TAURI_SIGNING_PRIVATE_KEY`: conteúdo do arquivo `criatools.key` (sem o `.pub`);
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: a senha escolhida na geração (se não usou senha, deixe vazio).
+4. Em `src-tauri/tauri.conf.json`, troque `SEU_USUARIO/criatools` pelo endereço real do repositório no campo `endpoints`.
+
+> **Guarde o arquivo `criatools.key` em local seguro, fora do repositório.** Se ele for perdido, as versões já instaladas não aceitam mais atualizações e será preciso reinstalar. Nunca envie esse arquivo para o GitHub.
+
+O endereço de atualização só funciona com o repositório público.
 
 ### Publicar uma nova versão no GitHub
 
@@ -187,6 +216,7 @@ criatools/
 │   │   ├── setup.rs        Download e instalação de yt-dlp e ffmpeg
 │   │   ├── settings.rs     Configurações e importação de cookies
 │   │   ├── hw.rs           Detecção de GPU e escolha do codificador
+│   │   ├── cancel.rs       Cancelamento de downloads e conversões
 │   │   ├── convert.rs      Conversão de arquivos com progresso
 │   │   ├── download.rs     Download, recorte e conversão do vídeo
 │   │   ├── preview.rs      Proxy de 360p e frames da pré-visualização
@@ -208,6 +238,30 @@ criatools/
 
 ---
 
+## Uso de inteligência artificial
+
+> **Aviso.** O CRIATOOLS foi desenvolvido com auxílio de uma ferramenta de inteligência artificial (Claude, da Anthropic). O autor tem conhecimento de programação e é responsável pelas decisões do projeto e pelo código publicado.
+
+### Como a IA foi usada
+
+O projeto foi construído ao longo de várias sessões de conversa e de trabalho com um agente de programação. Em linhas gerais:
+
+- **Código:** a maior parte do código em Rust, JavaScript, HTML e CSS foi escrita pela IA, a partir de descrições do autor sobre o comportamento esperado.
+- **Arquitetura e funções:** a IA propôs a divisão em módulos, a separação entre interface e backend e a forma de executar o yt-dlp e o ffmpeg. O autor aceitou, ajustou ou recusou cada proposta.
+- **Interface:** telas, textos em português, animações, controle de trecho e mensagens de erro foram propostos pela IA e ajustados pelo autor a partir do uso real do app.
+- **Automação:** o workflow de release do GitHub Actions, o instalador NSIS e a configuração da atualização automática foram gerados com auxílio da IA e revisados pelo autor.
+- **Documentação:** este README foi redigido com auxílio da IA e revisado pelo autor.
+
+### Supervisão humana
+
+O autor tem conhecimento de programação e acompanhou cada etapa. O processo também foi alvo de auditoria humana: a estrutura e as funções do código foram revisadas continuamente por uma pessoa, a cada mudança significativa.
+
+### Limites
+
+- A IA pode cometer erros. O código passou por compilação e verificações automáticas, mas o comportamento completo no Windows ainda está em teste (veja "Estado atual").
+- Bibliotecas e ferramentas de terceiros, como yt-dlp, ffmpeg, Tauri e as demais dependências, têm autores e licenças próprios. A IA não é autora delas.
+- Revise o código antes de usá-lo ou adaptá-lo, e avalie os riscos por conta própria.
+
 ## Observações
 
 - O **ffmpeg** instalado pelo app vem do build "release essentials" do gyan.dev, licenciado sob **GPL v3**, porque inclui o x264 e o x265 (usados no H.264 e no H.265). Ele **não** vai dentro do instalador: o app baixa o ffmpeg da fonte oficial na primeira execução.
@@ -216,8 +270,35 @@ criatools/
 - O **ícone** atual é provisório.
 - Sem certificado de assinatura digital, o Windows exibe aviso do SmartScreen na instalação.
 
+## Histórico de versões
+
+### 0.3.0
+
+- Cancelamento de downloads em andamento, com limpeza dos arquivos parciais.
+- Formato **H.264 · MP4 (sem conversão)**, quando o YouTube oferece esse formato, com áudio convertido para AAC só se necessário.
+- **Corte exato** (padrão) ou **aproximado** (sem recodificar), para as opções Original e H.264 nativo.
+- Botão **Abrir pasta** seleciona o arquivo baixado ou convertido no Explorer.
+- Mensagem de sucesso em negrito; em caso de erro, o motivo e o que fazer, em vermelho.
+- Campos ficam apagados durante o download.
+- Controle de trecho com alças em barra, na mesma linha, com a parte fora da seleção escurecendo.
+- Correção da rolagem na tela de download, que cortava o topo.
+- Instalador NSIS em português e workflow de release no GitHub.
+- Atualização automática: o app verifica ao abrir e pelo botão em Configurações, e instala só depois de confirmação.
+
+### 0.2.0
+
+Publicada (tag `v0.2.0`).
+
+- Interface com linhas brancas, cantos arredondados e fonte Nunito.
+- Engrenagem com configurações: cookies do YouTube (navegador ou `cookies.txt`) e pasta de download.
+- Escolha de GPU ou CPU para H.264 e H.265, automática ou manual.
+- Descrição de vantagens e desvantagens de cada formato de edição.
+
+### 0.1.0
+
+- Primeira versão: download com recorte, conversão de arquivos, salvamento de thumbnails e verificação de ferramentas.
+
 ## Próximos passos
 
-1. Testar no Windows: download, recorte, pré-visualização, cookies e codificação com GPU.
+1. Configurar a chave de assinatura e o endereço de atualização (ver "Configurar a atualização automática"). Depois, testar no Windows: download, cancelamento, recorte, pré-visualização, cookies, codificação com GPU, a primeira release e a atualização automática.
 2. Estimar o caminho mais rápido de download, com calibração no equipamento.
-3. Adicionar botão para cancelar downloads e conversões em andamento.
