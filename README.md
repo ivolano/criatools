@@ -144,25 +144,18 @@ npm run tauri build
 
 O instalador NSIS é gerado em `src-tauri/target/release/bundle/nsis/`. Ele instala o aplicativo sem exigir administrador.
 
-### Configurar a atualização automática (uma vez)
+### Atualização automática
 
-O app só aceita atualizações assinadas com uma chave própria do projeto.
+O app verifica novas versões ao abrir e pelo botão em **Configurações > Atualizações**. A chave pública e o endereço de atualização já estão configurados em `src-tauri/tauri.conf.json`.
 
-1. Gere o par de chaves no seu computador:
+Para que o GitHub consiga assinar a release, são necessários dois segredos, criados uma única vez em **Settings > Secrets and variables > Actions**:
 
-```
-npm run tauri signer generate -- -w %USERPROFILE%\.tauri\criatools.key
-```
-
-2. Copie o conteúdo do arquivo `criatools.key.pub` para o campo `pubkey`, em `src-tauri/tauri.conf.json`.
-3. No GitHub, em **Settings > Secrets and variables > Actions**, crie dois segredos:
-   - `TAURI_SIGNING_PRIVATE_KEY`: conteúdo do arquivo `criatools.key` (sem o `.pub`);
-   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: a senha escolhida na geração (se não usou senha, deixe vazio).
-4. Em `src-tauri/tauri.conf.json`, troque `SEU_USUARIO/criatools` pelo endereço real do repositório no campo `endpoints`.
+- `TAURI_SIGNING_PRIVATE_KEY`: conteúdo do arquivo `criatools.key`, gerado com `npm run tauri signer generate -- -w %USERPROFILE%\.tauri\criatools.key`;
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: a senha escolhida na geração (se não usou senha, deixe vazio).
 
 > **Guarde o arquivo `criatools.key` em local seguro, fora do repositório.** Se ele for perdido, as versões já instaladas não aceitam mais atualizações e será preciso reinstalar. Nunca envie esse arquivo para o GitHub.
 
-O endereço de atualização só funciona com o repositório público.
+O endereço de atualização só funciona com o repositório público e com a release publicada (não o rascunho).
 
 ### Publicar uma nova versão no GitHub
 
@@ -180,6 +173,8 @@ git push origin v0.2.0
 ```
 
 3. Na aba **Actions** do GitHub, acompanhe o job **Release**. Ao terminar, abra a aba **Releases**, confira o rascunho e clique em **Publish release**.
+
+Só depois de publicar a release os usuários recebem a atualização pelo app.
 
 ---
 
@@ -300,5 +295,5 @@ Publicada (tag `v0.2.0`).
 
 ## Próximos passos
 
-1. Configurar a chave de assinatura e o endereço de atualização (ver "Configurar a atualização automática"). Depois, testar no Windows: download, cancelamento, recorte, pré-visualização, cookies, codificação com GPU, a primeira release e a atualização automática.
+1. Cadastrar os segredos de assinatura no GitHub e tornar o repositório público. Depois, testar no Windows: download, cancelamento, recorte, pré-visualização, cookies, codificação com GPU, a primeira release e a atualização automática.
 2. Estimar o caminho mais rápido de download, com calibração no equipamento.
