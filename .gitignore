@@ -4,3 +4,7 @@ src-tauri/target/
 src-tauri/gen/
 # Binários externos: baixe as versões oficiais e coloque aqui antes do build
 src-tauri/binaries/*.exe
+*.key
+cookies.txt
+.env
+src-tauri/binaries/
