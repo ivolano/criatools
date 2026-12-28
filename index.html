@@ -38,6 +38,17 @@
 
     <!-- Início: três funções independentes -->
     <section id="view-home" class="view">
+      <article id="update-banner" class="glass update-banner" hidden>
+        <div class="update-text">
+          <strong id="update-title"></strong>
+          <p id="update-sub" class="muted"></p>
+          <div id="update-progress" class="bar" hidden><div id="update-bar" class="bar-fill"></div></div>
+        </div>
+        <div class="btn-row">
+          <button id="update-now" class="btn primary small">Atualizar agora</button>
+          <button id="update-later" class="btn ghost small">Depois</button>
+        </div>
+      </article>
       <div class="tiles">
         <button class="glass tile" data-go="download">
           <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -123,6 +134,16 @@
             <input type="range" id="start" min="0" max="0" step="1" value="0" aria-label="Início do trecho">
             <input type="range" id="end" min="0" max="0" step="1" value="0" aria-label="Fim do trecho">
           </div>
+          <!-- Corte exato: só aparece para H.264 nativo e Original, que não convertem o vídeo -->
+          <div id="dl-exact-row" class="exact-row" hidden>
+            <label><input type="checkbox" id="dl-exact" checked> Corte exato</label>
+            <button class="help-btn" data-help="dl-exact-help" aria-expanded="false" aria-label="O que é corte exato?">?</button>
+          </div>
+          <p id="dl-exact-help" class="help-text" hidden>
+            <strong>Marcado (padrão):</strong> o trecho é recodificado e começa exatamente no quadro que você marcou. Demora mais, mas o início e o fim ficam precisos.<br><br>
+            <strong>Desmarcado:</strong> o corte é feito sem recodificar. Fica rápido e sem perda de qualidade, mas o início pode recuar alguns segundos, até o keyframe anterior ao que você marcou.<br><br>
+            Use desmarcado quando um corte rápido bastar e alguns segundos a mais não fizerem diferença.
+          </p>
         </div></div></div>
 
         <!-- Processamento: aparece só quando a conversão vai acontecer -->
@@ -146,6 +167,7 @@
           <button id="dl-go" class="btn primary">Baixar</button>
         </div>
         <div id="dl-progress" class="bar" hidden><div id="dl-bar" class="bar-fill"></div></div>
+        <button id="dl-cancel" class="btn ghost wide" hidden>Cancelar download</button>
         <p id="dl-result" class="status" hidden></p>
       </div>
     </section>
@@ -236,6 +258,18 @@
           <button id="cookie-remove" class="btn ghost small" hidden>Remover cookies enviados</button>
         </div>
         <p id="cookie-msg" class="status"></p>
+      </article>
+
+      <article class="glass card-block">
+        <div class="block-head">
+          <h2>Atualizações</h2>
+        </div>
+        <p id="update-status" class="muted"></p>
+        <div class="btn-row">
+          <button id="update-check" class="btn ghost small">Verificar atualizações</button>
+          <button id="update-install" class="btn primary small" hidden>Atualizar agora</button>
+        </div>
+        <p id="update-msg" class="status"></p>
       </article>
 
       <article class="glass card-block">

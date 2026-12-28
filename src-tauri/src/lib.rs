@@ -1,3 +1,4 @@
+mod cancel;
 mod convert;
 mod download;
 mod hw;
@@ -82,6 +83,12 @@ async fn convert_file(
     convert::convert_file(app, input, folder, codec, hw).await
 }
 
+/// Cancela o download em andamento: encerra o yt-dlp e o ffmpeg; os arquivos parciais são apagados
+#[tauri::command]
+fn cancel_download() {
+    cancel::cancel();
+}
+
 #[tauri::command]
 async fn download_video(app: AppHandle, req: download::Request) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || download::run(&app, req))
@@ -141,6 +148,8 @@ async fn hardware_options(app: AppHandle, codec: String) -> Result<Vec<hw::HwOpt
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             check_requirements,
             install_tool,
@@ -150,6 +159,7 @@ pub fn run() {
             save_thumbnail,
             convert_file,
             download_video,
+            cancel_download,
             prepare_preview,
             frame_at,
             get_settings,

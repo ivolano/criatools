@@ -39,6 +39,8 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'CRIATOOLS ${{ github.ref_name }}'
@@ -51,5 +53,6 @@ jobs:
             4. Ao abrir o CRIATOOLS pela primeira vez, ele instala sozinho o yt-dlp e o ffmpeg.
 
             Requisito: Windows 10 ou 11 com WebView2 (normalmente já instalado).
+          includeUpdaterJson: true
           releaseDraft: true
           prerelease: false

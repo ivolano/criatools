@@ -1,4 +1,4 @@
-use crate::{hw, tools};
+use crate::{cancel, hw, tools};
 use serde::Serialize;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -89,6 +89,64 @@ pub fn probe_duration(ffmpeg: &PathBuf, src: &Path) -> Option<f64> {
     Some(h * 3600.0 + m * 60.0 + s)
 }
 
+/// Codec do primeiro stream de áudio, lido da saída do ffmpeg (ex.: "aac", "opus").
+pub fn audio_codec(ffmpeg: &PathBuf, src: &Path) -> Option<String> {
+    let out = tools::command(ffmpeg)
+        .args(["-hide_banner", "-i"])
+        .arg(src)
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stderr);
+    let line = text.lines().find(|l| l.contains("Audio:"))?;
+    let codec = line.split("Audio:").nth(1)?.trim();
+    codec
+        .split(|c: char| c == ',' || c == '(' || c.is_whitespace())
+        .next()
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_lowercase())
+}
+
+/// Mantém o vídeo como está (sem recodificar) e converte só o áudio para AAC, o formato de áudio mais compatível.
+pub fn remux_audio_aac(app: &AppHandle, src: &Path, out: &Path) -> Result<(), String> {
+    let ffmpeg = tools::resolve(app, "ffmpeg");
+    let result = tools::command(&ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(src)
+        .args(["-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart"])
+        .arg(out)
+        .output()
+        .map_err(|e| format!("não consegui executar o ffmpeg: {e}"))?;
+    if !result.status.success() {
+        let err = String::from_utf8_lossy(&result.stderr);
+        return Err(err.lines().last().unwrap_or("falha ao ajustar o áudio").to_string());
+    }
+    Ok(())
+}
+
+/// Corte sem recodificar o vídeo: rápido e sem perda, mas começa no keyframe anterior ao início pedido.
+/// O áudio vai para AAC para que o arquivo seja compatível com editores.
+pub fn cut_keyframes(app: &AppHandle, src: &Path, out: &Path, cut: &Cut) -> Result<(), String> {
+    let ffmpeg = tools::resolve(app, "ffmpeg");
+    let mut cmd = tools::command(&ffmpeg);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-ss"])
+        .arg(format!("{:.3}", cut.start))
+        .arg("-i")
+        .arg(src);
+    if let Some(len) = cut.length {
+        cmd.arg("-t").arg(format!("{:.3}", len));
+    }
+    let result = cmd
+        .args(["-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart"])
+        .arg(out)
+        .output()
+        .map_err(|e| format!("não consegui executar o ffmpeg: {e}"))?;
+    if !result.status.success() {
+        let err = String::from_utf8_lossy(&result.stderr);
+        return Err(err.lines().last().unwrap_or("falha no corte").to_string());
+    }
+    Ok(())
+}
+
 /// Uma execução do ffmpeg com os argumentos dados.
 fn run_ffmpeg(
     ffmpeg: &PathBuf,
@@ -119,6 +177,8 @@ fn run_ffmpeg(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("não consegui executar o ffmpeg: {e}"))?;
+    let pid = child.id();
+    cancel::track(pid);
 
     if let Some(stdout) = child.stdout.take() {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -137,7 +197,12 @@ fn run_ffmpeg(
         let _ = stderr.read_to_string(&mut err);
     }
 
-    let status = child.wait().map_err(|e| e.to_string())?;
+    let status = child.wait();
+    cancel::untrack(pid);
+    let status = status.map_err(|e| e.to_string())?;
+    if cancel::is_cancelled() {
+        return Err(cancel::CANCELLED_MSG.to_string());
+    }
     if !status.success() {
         return Err(err.lines().last().unwrap_or("falha na conversão").to_string());
     }
@@ -158,6 +223,9 @@ pub fn encode(
     cut: Option<&Cut>,
     mut on_percent: impl FnMut(u32),
 ) -> Result<(), String> {
+    if cancel::is_cancelled() {
+        return Err(cancel::CANCELLED_MSG.to_string());
+    }
     let codec = if codec == "copy" { "h264" } else { codec };
     let ffmpeg = tools::resolve(app, "ffmpeg");
 
@@ -178,7 +246,8 @@ pub fn encode(
     let args = preset(codec, &hw)?;
     match run_ffmpeg(&ffmpeg, src, out, &args, cut, total, &mut on_percent) {
         Ok(()) => Ok(()),
-        Err(_) if hw != "cpu" && hw_mode == "auto" => {
+        // Cancelado não é falha da GPU: não tenta de novo no processador
+        Err(_) if hw != "cpu" && hw_mode == "auto" && !cancel::is_cancelled() => {
             let args = preset(codec, "cpu")?;
             run_ffmpeg(&ffmpeg, src, out, &args, cut, total, &mut on_percent)
         }
@@ -188,6 +257,7 @@ pub fn encode(
 
 /// Converte um arquivo local e salva o resultado na pasta escolhida.
 fn run(app: &AppHandle, input: &str, folder: &str, codec: &str, hw_mode: &str) -> Result<String, String> {
+    cancel::begin();
     let src = PathBuf::from(input);
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("video");
     let out = PathBuf::from(folder).join(format!("{stem}_{codec}.{}", extension(codec)));

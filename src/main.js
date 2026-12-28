@@ -1,7 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getVersion } from '@tauri-apps/api/app';
-import { open } from '@tauri-apps/plugin-dialog';
+import { ask, open } from '@tauri-apps/plugin-dialog';
+import { check } from '@tauri-apps/plugin-updater';
+import { relaunch } from '@tauri-apps/plugin-process';
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -61,6 +63,18 @@ const CODECS_DL = [
   { id: 'mjpeg', name: 'MJPEG · MOV', desc: 'Arquivo grande, leve para editar, quadro a quadro.' },
 ];
 const CODECS_CV = CODECS_DL.filter((c) => c.id !== 'copy');
+
+// Aparece só quando o YouTube entrega H.264 em MP4 para o vídeo analisado
+const NATIVE_CODEC = {
+  id: 'native',
+  name: 'H.264 · MP4 (sem conversão)',
+  desc: 'Já vem assim do YouTube. Compatível com editores e sem tempo de conversão.',
+};
+
+function downloadCodecs(info) {
+  if (info?.compatible?.length) return [CODECS_DL[0], NATIVE_CODEC, ...CODECS_DL.slice(1)];
+  return CODECS_DL;
+}
 
 // ---------- utilitários ----------
 
@@ -292,7 +306,7 @@ function renderInfo(prefix, info) {
 
 // H.264 e H.265 podem usar GPU; os outros formatos sempre usam o processador
 function hwCodecFor(codec) {
-  return codec === 'copy' ? 'h264' : codec;
+  return codec === 'copy' || codec === 'native' ? 'h264' : codec;
 }
 
 function usesHardware(codec) {
@@ -419,13 +433,33 @@ function isFullClip() {
 // Mostra o bloco de GPU só quando a conversão vai de fato acontecer
 function syncDownloadHw() {
   const codec = downloadCodec();
-  const encodes = codec !== 'copy' || !isFullClip();
+  // Original e H.264 nativo só recodificam com corte exato; o corte aproximado só copia o stream
+  const passThrough = codec === 'copy' || codec === 'native';
+  $('dl-exact-row').hidden = !passThrough;
+  const encodes = passThrough ? !isFullClip() && $('dl-exact').checked : true;
   const hwCodec = hwCodecFor(codec);
   toggleHw('dl', encodes && usesHardware(hwCodec), hwCodec);
 }
 
+// Com H.264 nativo, a qualidade lista só as alturas que vêm nesse formato
+function renderQualityOptions(info, codec) {
+  const select = $('dl-quality');
+  const prev = select.value;
+  const heights = codec === 'native' ? info.compatible : info.heights;
+  select.innerHTML = [
+    '<option value="0">Melhor disponível</option>',
+    ...heights.map((h) => `<option value="${h}">${h}p</option>`),
+  ].join('');
+  select.value = heights.includes(Number(prev)) ? prev : '0';
+}
+
+function onDownloadCodecChange() {
+  if (state.dlInfo) renderQualityOptions(state.dlInfo, downloadCodec());
+  updateDownloadSummaries();
+}
+
 function updateDownloadSummaries() {
-  const codec = CODECS_DL.find((c) => c.id === downloadCodec());
+  const codec = [NATIVE_CODEC, ...CODECS_DL].find((c) => c.id === downloadCodec());
   const quality = $('dl-quality').selectedOptions[0]?.textContent ?? '';
   $('sum-quality').textContent = `${quality} · ${codec?.name ?? ''}`;
 
@@ -488,10 +522,10 @@ async function analyzeDownload() {
     state.dlInfo = info;
     renderInfo('dl', info);
 
-    $('dl-quality').innerHTML = [
-      '<option value="0">Melhor disponível</option>',
-      ...info.heights.map((h) => `<option value="${h}">${h}p</option>`),
-    ].join('');
+    const keepCodec = downloadCodec();
+    const codecs = downloadCodecs(info);
+    renderChoices($('dl-codec-list'), codecs, codecs.some((c) => c.id === keepCodec) ? keepCodec : 'copy');
+    renderQualityOptions(info, downloadCodec());
 
     const end = Math.max(1, Math.floor(info.duration));
     for (const id of ['start', 'end']) $(id).max = end;
@@ -534,6 +568,7 @@ async function downloadVideo() {
     end: full ? null : endValue,
     folder,
     hw: hwValue('dl'),
+    exact_cut: $('dl-exact').checked,
   };
 
   $('dl-go').disabled = true;
@@ -541,6 +576,9 @@ async function downloadVideo() {
   $('dl-progress').hidden = false;
   setBar($('dl-bar'), 0);
   $('view-download').classList.add('busy');
+  state.dlCancelling = false;
+  $('dl-cancel').disabled = false;
+  $('dl-cancel').hidden = false;
 
   try {
     const out = await invoke('download_video', { req });
@@ -549,11 +587,32 @@ async function downloadVideo() {
   } catch (e) {
     $('dl-progress').hidden = true;
     setStatus($('dl-status'), '');
-    showDownloadError(String(e));
+    if (state.dlCancelling) showDownloadCancelled();
+    else showDownloadError(String(e));
   } finally {
     $('dl-go').disabled = false;
+    $('dl-cancel').hidden = true;
     $('view-download').classList.remove('busy');
   }
+}
+
+// Pede o cancelamento: o Rust encerra o yt-dlp e o ffmpeg e apaga os arquivos parciais
+async function cancelDownload() {
+  state.dlCancelling = true;
+  $('dl-cancel').disabled = true;
+  setStatus($('dl-status'), 'Cancelando…');
+  try {
+    await invoke('cancel_download');
+  } catch {
+    /* se o comando falhar, o download segue até terminar e o resultado aparece normalmente */
+  }
+}
+
+function showDownloadCancelled() {
+  const el = $('dl-result');
+  el.hidden = false;
+  el.className = 'status';
+  el.innerHTML = '<span class="ok">Download cancelado. Nenhum arquivo foi salvo.</span>';
 }
 
 // Traduz a mensagem técnica do yt-dlp/ffmpeg em motivo e ação para a pessoa
@@ -929,10 +988,12 @@ function bindEvents() {
   $('dl-analyze').onclick = analyzeDownload;
   $('dl-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') analyzeDownload(); });
   $('dl-go').onclick = downloadVideo;
+  $('dl-cancel').onclick = cancelDownload;
   $('dl-savethumb').onclick = () =>
     saveThumbnail(state.dlUrl, $('dl-status'), $('dl-savethumb'), $('dl-result'));
   $('dl-quality').onchange = updateDownloadSummaries;
-  $('dl-codec-list').addEventListener('choicechange', updateDownloadSummaries);
+  $('dl-exact').onchange = onDownloadCodecChange;
+  $('dl-codec-list').addEventListener('choicechange', onDownloadCodecChange);
   $('start').addEventListener('input', onStartInput);
   $('end').addEventListener('input', onEndInput);
 
@@ -973,6 +1034,77 @@ function bindEvents() {
   });
 }
 
+// ---------- atualização automática ----------
+
+let pendingUpdate = null;
+
+function setUpdateMsg(text, cls = 'status') {
+  const el = $('update-msg');
+  el.className = cls;
+  el.textContent = text;
+}
+
+// manual: true quando o usuário clicou em "Verificar atualizações" (mostra o resultado)
+async function checkForUpdate(manual) {
+  if (manual) setUpdateMsg('Verificando...');
+  try {
+    const update = await check();
+    if (!update) {
+      if (manual) setUpdateMsg('Você já está na versão mais recente.', 'status ok');
+      return;
+    }
+    pendingUpdate = update;
+    $('update-title').textContent = `Nova versão disponível: ${update.version}`;
+    $('update-sub').textContent = `Você está na versão ${state.version}. A atualização leva alguns instantes.`;
+    $('update-banner').hidden = false;
+    $('update-install').hidden = false;
+    if (manual) setUpdateMsg(`Versão ${update.version} disponível. Use o botão abaixo para atualizar.`, 'status ok');
+  } catch (err) {
+    // na verificação automática, falhas (sem internet, repositório privado) são ignoradas em silêncio
+    if (manual) setUpdateMsg(`Não foi possível verificar agora: ${err}`, 'status err');
+  }
+}
+
+async function installUpdate() {
+  if (!pendingUpdate) return;
+  const confirmed = await ask(
+    `Instalar a versão ${pendingUpdate.version} agora? O CRIATOOLS vai fechar, instalar a atualização e abrir de novo.`,
+    { title: 'Atualizar CRIATOOLS', kind: 'info', okLabel: 'Atualizar', cancelLabel: 'Cancelar' }
+  );
+  if (!confirmed) return;
+
+  const controls = ['update-now', 'update-later', 'update-install', 'update-check'];
+  controls.forEach((id) => { $(id).disabled = true; });
+  $('update-progress').hidden = false;
+  setBar($('update-bar'), 0);
+  setUpdateMsg('Baixando a atualização...');
+
+  let total = 0;
+  let received = 0;
+  try {
+    await pendingUpdate.downloadAndInstall((event) => {
+      if (event.event === 'Started') {
+        total = event.data.contentLength || 0;
+      } else if (event.event === 'Progress') {
+        received += event.data.chunkLength;
+        if (total) {
+          const percent = Math.round((received / total) * 100);
+          setBar($('update-bar'), percent);
+          setUpdateMsg(`Baixando a atualização... ${percent}%`);
+        }
+      } else if (event.event === 'Finished') {
+        setBar($('update-bar'), 100);
+        setUpdateMsg('Instalando e reiniciando...');
+      }
+    });
+    await relaunch();
+  } catch (err) {
+    controls.forEach((id) => { $(id).disabled = false; });
+    $('update-progress').hidden = true;
+    setUpdateMsg(`A atualização falhou: ${err}. Tente de novo mais tarde.`, 'status err');
+  }
+}
+
 // ---------- inicialização ----------
 
 async function startup() {
@@ -982,12 +1114,24 @@ async function startup() {
   bindEvents();
   updateDownloadSummaries();
 
+  $('update-now').onclick = installUpdate;
+  $('update-install').onclick = installUpdate;
+  $('update-later').onclick = () => { $('update-banner').hidden = true; };
+  $('update-check').onclick = () => checkForUpdate(true);
+
   getVersion()
-    .then((v) => { $('version').textContent = `v${v}`; })
+    .then((v) => {
+      state.version = v;
+      $('version').textContent = `v${v}`;
+      $('update-status').textContent = `Versão instalada: ${v}`;
+    })
     .catch(() => { /* sem versão exibida, o app segue normalmente */ });
 
   const ok = await checkRequirements();
   show(ok ? 'home' : 'setup');
+
+  // verificação silenciosa ao abrir, sem bloquear a tela inicial
+  if (ok) checkForUpdate(false);
 }
 
 startup();

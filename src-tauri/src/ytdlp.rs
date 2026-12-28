@@ -13,6 +13,8 @@ pub struct VideoInfo {
     pub thumbnail: String,
     /// Alturas disponíveis (ex.: 2160, 1080, 720), da maior para a menor
     pub heights: Vec<u32>,
+    /// Alturas que já vêm em H.264 dentro de MP4 (compatível com editores, sem conversão)
+    pub compatible: Vec<u32>,
 }
 
 fn text(v: &Value, key: &str) -> String {
@@ -50,6 +52,22 @@ pub fn analyze(app: &AppHandle, url: &str) -> Result<VideoInfo, String> {
     heights.sort_unstable_by(|a, b| b.cmp(a));
     heights.dedup();
 
+    // H.264 (avc1) dentro de MP4: o yt-dlp consegue entregar isso sem recodificar.
+    // O áudio pode vir em AAC ou em outro codec; se não for AAC, o app converte só o áudio.
+    let mut compatible: Vec<u32> = v["formats"]
+        .as_array()
+        .map(|formats| {
+            formats
+                .iter()
+                .filter(|f| f["vcodec"].as_str().map_or(false, |c| c.starts_with("avc1")))
+                .filter(|f| f["ext"].as_str() == Some("mp4"))
+                .filter_map(|f| f["height"].as_u64().map(|h| h as u32))
+                .collect()
+        })
+        .unwrap_or_default();
+    compatible.sort_unstable_by(|a, b| b.cmp(a));
+    compatible.dedup();
+
     Ok(VideoInfo {
         id: text(&v, "id"),
         title: text(&v, "title"),
@@ -57,6 +75,7 @@ pub fn analyze(app: &AppHandle, url: &str) -> Result<VideoInfo, String> {
         duration: v["duration"].as_f64().unwrap_or(0.0),
         thumbnail: text(&v, "thumbnail"),
         heights,
+        compatible,
     })
 }
 

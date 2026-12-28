@@ -1,4 +1,4 @@
-use crate::{convert, settings, tools};
+use crate::{cancel, convert, settings, tools};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
@@ -12,7 +12,7 @@ pub struct Request {
     pub url: String,
     /// Altura máxima em pixels; 0 = melhor disponível
     pub height: u32,
-    /// copy | h264 | h265 | prores | dnxhr | mjpeg
+    /// native (H.264 em MP4 vindo do YouTube) | copy | h264 | h265 | prores | dnxhr | mjpeg
     pub codec: String,
     pub start: f64,
     /// None = até o fim do vídeo
@@ -21,10 +21,18 @@ pub struct Request {
     /// auto | cpu | nvenc | qsv | amf (só vale quando há recodificação)
     #[serde(default = "default_hw")]
     pub hw: String,
+    /// true = recodifica e corta no quadro exato; false = corta sem recodificar, nos keyframes.
+    /// Só vale para native e copy, que não convertem o vídeo.
+    #[serde(default = "default_true")]
+    pub exact_cut: bool,
 }
 
 fn default_hw() -> String {
     "auto".to_string()
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Serialize, Clone)]
@@ -93,7 +101,14 @@ fn download(app: &AppHandle, req: &Request, stage: &Path) -> Result<PathBuf, Str
     } else {
         String::new()
     };
-    let format = format!("bv*{limit}+ba/b{limit}");
+    let format = if req.codec == "native" {
+        // H.264 em MP4 é entregue pelo próprio yt-dlp, sem recodificar; o áudio prefere AAC
+        format!(
+            "bv*[vcodec^=avc1][ext=mp4]{limit}+ba[acodec^=mp4a]/bv*[vcodec^=avc1][ext=mp4]{limit}+ba/b[vcodec^=avc1][ext=mp4]{limit}"
+        )
+    } else {
+        format!("bv*{limit}+ba/b{limit}")
+    };
 
     emit(app, 0, "Conectando ao YouTube…");
 
@@ -119,6 +134,8 @@ fn download(app: &AppHandle, req: &Request, stage: &Path) -> Result<PathBuf, Str
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("não consegui executar o yt-dlp: {e}"))?;
+    let pid = child.id();
+    cancel::track(pid);
 
     if let Some(stdout) = child.stdout.take() {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -137,7 +154,12 @@ fn download(app: &AppHandle, req: &Request, stage: &Path) -> Result<PathBuf, Str
         let _ = stderr.read_to_string(&mut err);
     }
 
-    let status = child.wait().map_err(|e| e.to_string())?;
+    let status = child.wait();
+    cancel::untrack(pid);
+    let status = status.map_err(|e| e.to_string())?;
+    if cancel::is_cancelled() {
+        return Err(cancel::CANCELLED_MSG.to_string());
+    }
     if !status.success() {
         return Err(err
             .lines()
@@ -166,27 +188,54 @@ fn process(app: &AppHandle, req: &Request, folder: &Path, stage: &Path) -> Resul
     } else {
         None
     };
-    let needs_encode = cut.is_some() || req.codec != "copy";
+    // "native" já vem em H.264/MP4 do yt-dlp: só recodifica se houver corte (corte exige quadro exato)
+    let native = req.codec == "native";
+    let encode_codec = if native { "h264" } else { req.codec.as_str() };
+    let passthrough = native || req.codec == "copy";
 
-    // Sem recodificar e sem corte: o arquivo baixado já é o resultado
-    if !needs_encode {
-        let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
-        let dest = unique_destination(folder, &format!("{stem}.{ext}"));
-        fs::rename(&source, &dest).map_err(|e| e.to_string())?;
+    // Corte aproximado: copia o vídeo nos keyframes, sem recodificar
+    if let (true, Some(c)) = (cut.is_some() && !req.exact_cut && passthrough, cut.as_ref()) {
+        let temp = stage.join("corte.mp4");
+        emit(app, 0, "Cortando…");
+        convert::cut_keyframes(app, &source, &temp, c)?;
+        let dest = unique_destination(folder, &format!("{stem}_recorte.mp4"));
+        fs::rename(&temp, &dest).map_err(|e| e.to_string())?;
         emit(app, 100, "Concluído");
         return Ok(dest.display().to_string());
     }
 
-    let suffix = match (cut.is_some(), req.codec.as_str()) {
+    let needs_encode = cut.is_some() || (!native && req.codec != "copy");
+
+    // Sem recodificar e sem corte: o arquivo baixado já é o resultado
+    if !needs_encode {
+        let mut final_src = source.clone();
+        if native {
+            // Se o áudio não for AAC, troca só o áudio; o vídeo continua sem recodificar
+            let ffmpeg = tools::resolve(app, "ffmpeg");
+            if convert::audio_codec(&ffmpeg, &source).as_deref() != Some("aac") {
+                emit(app, 0, "Ajustando o áudio…");
+                let fixed = stage.join("audio_aac.mp4");
+                convert::remux_audio_aac(app, &source, &fixed)?;
+                final_src = fixed;
+            }
+        }
+        let ext = final_src.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
+        let dest = unique_destination(folder, &format!("{stem}.{ext}"));
+        fs::rename(&final_src, &dest).map_err(|e| e.to_string())?;
+        emit(app, 100, "Concluído");
+        return Ok(dest.display().to_string());
+    }
+
+    let suffix = match (cut.is_some(), encode_codec) {
         (true, "copy") => "_recorte".to_string(),
         (true, codec) => format!("_recorte_{codec}"),
         (false, codec) => format!("_{codec}"),
     };
-    let name = format!("{stem}{suffix}.{}", convert::extension(&req.codec));
+    let name = format!("{stem}{suffix}.{}", convert::extension(encode_codec));
 
-    let temp_out = stage.join(format!("saida.{}", convert::extension(&req.codec)));
+    let temp_out = stage.join(format!("saida.{}", convert::extension(encode_codec)));
     emit(app, 0, "Convertendo…");
-    convert::encode(app, &source, &temp_out, &req.codec, &req.hw, cut.as_ref(), |p| {
+    convert::encode(app, &source, &temp_out, encode_codec, &req.hw, cut.as_ref(), |p| {
         emit(app, p, "Convertendo…")
     })?;
 
@@ -199,6 +248,8 @@ fn process(app: &AppHandle, req: &Request, folder: &Path, stage: &Path) -> Resul
 /// Executa o download completo: baixa, corta/converte se preciso e salva na pasta escolhida.
 /// Tudo que é intermediário fica numa pasta `.tmp-` dentro do destino e é apagado no fim.
 pub fn run(app: &AppHandle, req: Request) -> Result<String, String> {
+    cancel::begin();
+
     if req.start < 0.0 {
         return Err("o início do trecho não pode ser negativo".to_string());
     }
