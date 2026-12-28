@@ -4,9 +4,9 @@
 ![Status](https://img.shields.io/badge/status-em%20desenvolvimento-cf222e)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows-2da44e)
 
-Aplicativo para Windows que baixa vídeos do YouTube, permite escolher o trecho, converte para formatos de edição e salva o resultado em uma pasta. Feito com [Tauri](https://tauri.app), para ser leve e ter uma interface simples.
+Aplicativo para Windows que baixa vídeos a partir de links informados pelo usuário, permite escolher o trecho, converte para formatos de edição e salva o resultado em uma pasta. Feito com [Tauri](https://tauri.app), para ser leve e ter uma interface simples.
 
-> **Uso pessoal.** Antes de baixar qualquer conteúdo, confira os termos do YouTube e os direitos sobre o material.
+> **Uso pessoal.** Antes de baixar qualquer conteúdo, confira os termos do site de origem e os direitos sobre o material.
 
 > **Uso de IA.** Este projeto foi desenvolvido com auxílio de inteligência artificial. Veja a seção [Uso de inteligência artificial](#uso-de-inteligência-artificial).
 
@@ -39,7 +39,7 @@ Quando tudo estiver pronto, a tela inicial mostra três funções independentes:
 
 | Botão | O que faz |
 |---|---|
-| **Baixar vídeos do YouTube** | Analisa o link, mostra a thumbnail e permite escolher qualidade, formato e trecho. |
+| **Baixar vídeos** | Analisa o link, mostra a thumbnail e permite escolher qualidade, formato e trecho. |
 | **Salvar Thumbnails** | Busca a imagem de capa de um vídeo e salva na pasta escolhida. |
 | **Converter arquivos** | Converte um vídeo do seu computador para outro formato de edição. |
 
@@ -73,9 +73,9 @@ O bloco só aparece quando a conversão vai de fato acontecer. Os formatos ProRe
 
 A engrenagem no canto superior direito da tela inicial abre as **Configurações**.
 
-Alguns vídeos só abrem para quem está logado no YouTube (restrição de idade, conteúdo exclusivo para membros). Para esses casos, há duas opções:
+Alguns vídeos só abrem para quem está logado no site (restrição de idade, conteúdo exclusivo para membros). Para esses casos, há duas opções:
 
-1. **Navegador:** escolha o navegador em que você já entrou no YouTube. O app lê os cookies dele. Se aparecer erro, feche o navegador e tente de novo.
+1. **Navegador:** escolha o navegador em que você já entrou no site. O app lê os cookies dele. Se aparecer erro, feche o navegador e tente de novo.
 2. **Arquivo cookies.txt:** exporte o arquivo com uma extensão do navegador (procure por "export cookies.txt") e envie na tela de configurações.
 
 Os cookies ficam somente neste computador. Não compartilhe esse arquivo com ninguém.
@@ -103,7 +103,7 @@ A mesma tela guarda a **pasta de download**, que também pode ser trocada por l�
 | Recortar o trecho com ffmpeg | Implementado, ainda não testado no Windows |
 | Pré-visualização do frame ao arrastar (proxy de 360p) | Implementado, ainda não testado no Windows |
 | Cancelar download em andamento (encerra yt-dlp e ffmpeg e apaga os parciais) | Implementado, ainda não testado no Windows |
-| Formato H.264 · MP4 sem conversão, quando o YouTube oferece (áudio em AAC) | Implementado, ainda não testado no Windows |
+| Formato H.264 · MP4 sem conversão, quando o site oferece (áudio em AAC) | Implementado, ainda não testado no Windows |
 | Corte exato (recodifica) ou aproximado (sem recodificar), nas opções Original e H.264 nativo | Implementado, ainda não testado no Windows |
 | Botão "Abrir pasta" seleciona o arquivo no Explorer | Implementado, ainda não testado no Windows |
 | Instalador NSIS e rascunho de release pelo GitHub Actions | Implementado, ainda não testado (primeira tag) |
@@ -260,7 +260,8 @@ O autor tem conhecimento de programação e acompanhou cada etapa. O processo ta
 ## Observações
 
 - O **ffmpeg** instalado pelo app vem do build "release essentials" do gyan.dev, licenciado sob **GPL v3**, porque inclui o x264 e o x265 (usados no H.264 e no H.265). Ele **não** vai dentro do instalador: o app baixa o ffmpeg da fonte oficial na primeira execução.
-- O **yt-dlp** precisa ser atualizado com frequência, porque o YouTube muda o funcionamento do site.
+- O **yt-dlp** precisa ser atualizado com frequência, porque os sites mudam o funcionamento de suas páginas.
+- O download é feito pelo **yt-dlp**, projeto de código aberto mantido por terceiros. O CRIATOOLS apenas executa essa ferramenta com o link que você informa. Quem decide o que baixar, e se pode fazê-lo, é o usuário, que deve respeitar os termos de cada site e a legislação do seu país.
 - Os cookies do Chrome e do Edge são protegidos pelo navegador. Se a leitura direta falhar, use a opção de enviar um `cookies.txt`.
 - O **ícone** atual é provisório.
 - Sem certificado de assinatura digital, o Windows exibe aviso do SmartScreen na instalação.
@@ -270,7 +271,7 @@ O autor tem conhecimento de programação e acompanhou cada etapa. O processo ta
 ### 0.3.0
 
 - Cancelamento de downloads em andamento, com limpeza dos arquivos parciais.
-- Formato **H.264 · MP4 (sem conversão)**, quando o YouTube oferece esse formato, com áudio convertido para AAC só se necessário.
+- Formato **H.264 · MP4 (sem conversão)**, quando a fonte oferece esse formato, com áudio convertido para AAC só se necessário.
 - **Corte exato** (padrão) ou **aproximado** (sem recodificar), para as opções Original e H.264 nativo.
 - Botão **Abrir pasta** seleciona o arquivo baixado ou convertido no Explorer.
 - Mensagem de sucesso em negrito; em caso de erro, o motivo e o que fazer, em vermelho.
@@ -285,7 +286,7 @@ O autor tem conhecimento de programação e acompanhou cada etapa. O processo ta
 Publicada (tag `v0.2.0`).
 
 - Interface com linhas brancas, cantos arredondados e fonte Nunito.
-- Engrenagem com configurações: cookies do YouTube (navegador ou `cookies.txt`) e pasta de download.
+- Engrenagem com configurações: cookies de login (navegador ou `cookies.txt`) e pasta de download.
 - Escolha de GPU ou CPU para H.264 e H.265, automática ou manual.
 - Descrição de vantagens e desvantagens de cada formato de edição.
 

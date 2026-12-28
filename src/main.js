@@ -64,11 +64,11 @@ const CODECS_DL = [
 ];
 const CODECS_CV = CODECS_DL.filter((c) => c.id !== 'copy');
 
-// Aparece só quando o YouTube entrega H.264 em MP4 para o vídeo analisado
+// Aparece só quando a fonte entrega H.264 em MP4 para o vídeo analisado
 const NATIVE_CODEC = {
   id: 'native',
   name: 'H.264 · MP4 (sem conversão)',
-  desc: 'Já vem assim do YouTube. Compatível com editores e sem tempo de conversão.',
+  desc: 'Já vem assim da fonte. Compatível com editores e sem tempo de conversão.',
 };
 
 function downloadCodecs(info) {
@@ -620,7 +620,7 @@ const ERROR_RULES = [
   [
     /\bage\b|age-restricted|sign in|login|members|confirm your age|cookies/i,
     'o vídeo exige login ou confirmação de idade',
-    'Vá em Configurações (engrenagem), escolha um navegador em que você esteja logado no YouTube ou envie um cookies.txt.',
+    'Vá em Configurações (engrenagem), escolha um navegador em que você esteja logado no site ou envie um cookies.txt.',
   ],
   [
     /requested format|format is not available/i,
@@ -634,13 +634,13 @@ const ERROR_RULES = [
   ],
   [
     /403|429|too many requests|forbidden/i,
-    'o YouTube recusou o acesso por enquanto',
+    'o site recusou o acesso por enquanto',
     'Aguarde alguns minutos e tente de novo. Se continuar, atualize o yt-dlp.',
   ],
   [
     /unable to extract|nsig|signature|unsupported url/i,
     'o yt-dlp não conseguiu ler a página do vídeo',
-    'Atualize o yt-dlp pela tela de verificação: o YouTube muda com frequência e a versão nova costuma resolver.',
+    'Atualize o yt-dlp pela tela de verificação: os sites mudam com frequência e a versão nova costuma resolver.',
   ],
   [
     /no space|disk full/i,

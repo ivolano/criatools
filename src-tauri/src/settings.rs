@@ -131,7 +131,7 @@ pub fn detect() -> Vec<BrowserInfo> {
         .collect()
 }
 
-/// Confere se o texto parece um cookies.txt do formato Netscape com cookies do YouTube/Google.
+/// Confere se o texto parece um cookies.txt do formato Netscape com cookies de sites de vídeo ou do Google.
 fn validate(text: &str) -> Result<(), String> {
     let has_header = text
         .lines()
@@ -150,7 +150,7 @@ fn validate(text: &str) -> Result<(), String> {
         return Err("o arquivo não está no formato cookies.txt (Netscape)".to_string());
     }
     if !(text.contains("youtube.com") || text.contains("google.com")) {
-        return Err("o arquivo não tem cookies do YouTube ou do Google".to_string());
+        return Err("o arquivo não tem cookies de sites de vídeo ou do Google".to_string());
     }
     Ok(())
 }

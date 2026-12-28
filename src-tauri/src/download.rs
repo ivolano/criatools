@@ -12,7 +12,7 @@ pub struct Request {
     pub url: String,
     /// Altura máxima em pixels; 0 = melhor disponível
     pub height: u32,
-    /// native (H.264 em MP4 vindo do YouTube) | copy | h264 | h265 | prores | dnxhr | mjpeg
+    /// native (H.264 em MP4 vindo da fonte) | copy | h264 | h265 | prores | dnxhr | mjpeg
     pub codec: String,
     pub start: f64,
     /// None = até o fim do vídeo
@@ -110,7 +110,7 @@ fn download(app: &AppHandle, req: &Request, stage: &Path) -> Result<PathBuf, Str
         format!("bv*{limit}+ba/b{limit}")
     };
 
-    emit(app, 0, "Conectando ao YouTube…");
+    emit(app, 0, "Conectando ao site…");
 
     let mut cmd = tools::command(&ytdlp);
     cmd.args(["--no-playlist", "--newline", "--no-warnings", "--no-part", "-f"])
