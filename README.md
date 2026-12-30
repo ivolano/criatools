@@ -19,7 +19,7 @@ Aplicativo para Windows que baixa vídeos a partir de links informados pelo usu�
 3. Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar assim mesmo**. Isso acontece porque o app não tem certificado digital.
 4. Abra o CRIATOOLS. Na primeira vez, ele instala sozinho o yt-dlp e o ffmpeg.
 
-Depois, o app avisa quando há uma versão nova. Basta clicar em **Atualizar agora** e confirmar. Também é possível verificar manualmente em **Configurações > Atualizações**.
+Depois, o app avisa quando há uma versão nova. Basta clicar em **Atualizar agora** e confirmar. Também é possível verificar manualmente em **Configurações > Atualizações**, onde dá para escolher o canal: **Oficial** (versões testadas) ou **Dev** (builds de desenvolvimento, geradas a cada mudança na branch `dev`).
 
 ---
 
@@ -82,6 +82,12 @@ Os cookies ficam somente neste computador. Não compartilhe esse arquivo com nin
 
 A mesma tela guarda a **pasta de download**, que também pode ser trocada por lá.
 
+### Painel do Premiere Pro
+
+Ao abrir, o CRIATOOLS instala e atualiza sozinho o painel do Premiere Pro (pasta `premiere-cep/` deste repositório): copia a extensão para `%APPDATA%\Adobe\CEP\extensions\com.local.criatools` quando o conteúdo muda e cria a chave `PlayerDebugMode` do CEP, se faltar. Não é preciso substituir pasta manualmente; depois de atualizar o app, basta reiniciar o Premiere e abrir **Janela → Extensões → Criatools**.
+
+Vídeos baixados e arquivos convertidos são enviados automaticamente para a bin **Criatools** do projeto aberto no Premiere. A conversa entre o app e o painel é local (`127.0.0.1:47831`, com token gerado por instalação em `%APPDATA%\com.criatools.app\bridge-token.txt`); se o Premiere estiver fechado, o pedido fica na fila enquanto o CRIATOOLS estiver aberto. Detalhes do protocolo em [`premiere-cep/com.local.criatools/README.md`](premiere-cep/com.local.criatools/README.md).
+
 ---
 
 ## Estado atual
@@ -108,6 +114,8 @@ A mesma tela guarda a **pasta de download**, que também pode ser trocada por l�
 | Botão "Abrir pasta" seleciona o arquivo no Explorer | Implementado, ainda não testado no Windows |
 | Instalador NSIS e rascunho de release pelo GitHub Actions | Implementado, ainda não testado (primeira tag) |
 | Atualização automática: verifica ao abrir e pelo botão, com confirmação | Implementado, depende da chave de assinatura e do repositório público |
+| Canal Dev de atualização (build a cada push na branch `dev`, pré-release `dev-latest`) | Implementado, ainda não testado no Windows |
+| Painel do Premiere: instalação automática da extensão CEP e importação para a bin "Criatools" | Implementado, ainda não testado no Windows |
 | Escolha automática do caminho mais rápido de download | Pendente |
 
 ---
@@ -157,6 +165,15 @@ Para que o GitHub consiga assinar a release, são necessários dois segredos, cr
 
 O endereço de atualização só funciona com o repositório público e com a release publicada (não o rascunho).
 
+#### Canais de atualização: Oficial e Dev
+
+Em **Configurações > Atualizações** dá para alternar entre dois canais:
+
+- **Oficial** (padrão): o app consulta o `latest.json` da última release publicada.
+- **Dev**: o app consulta o `latest-dev.json` da pré-release fixa `dev-latest`, que o workflow `.github/workflows/dev-release.yml` atualiza a cada push na branch `dev`, com versão `0.4.0-dev.N` (N é o número da execução do workflow) e o mesmo instalador assinado. Como é pré-lançamento, ela nunca vira a "latest" do GitHub e não interfere no canal oficial. As builds dev são públicas, como as oficiais, e podem quebrar — são para teste.
+
+Ao abrir, o app verifica o canal escolhido e mostra o banner com o botão **Atualizar agora** quando há versão nova. Para voltar do Dev ao Oficial, troque o canal para **Oficial** e atualize: mesmo com número menor que o da build dev instalada, a versão oficial é oferecida. Se uma build dev deixar o app inutilizável, reinstale o instalador da última release oficial.
+
 ### Publicar uma nova versão no GitHub
 
 O workflow `.github/workflows/release.yml` gera o instalador em um Windows do próprio GitHub e cria um **rascunho de release** com ele anexado.
@@ -176,6 +193,10 @@ git push origin v0.2.0
 
 Só depois de publicar a release os usuários recebem a atualização pelo app.
 
+### Build de desenvolvimento (branch dev)
+
+Não precisa publicar nada manualmente: cada push na branch `dev` dispara o workflow **Dev release**, que gera o instalador assinado com a versão `0.4.0-dev.N` e atualiza a pré-release `dev-latest` (instalador, assinatura e `latest-dev.json`). Quem estiver no canal **Dev** recebe o aviso ao abrir o app.
+
 ---
 
 ## Onde ficam os arquivos do app
@@ -185,6 +206,8 @@ Só depois de publicar a release os usuários recebem a atualização pelo app.
 | Ferramentas instaladas (yt-dlp e ffmpeg) | `%LOCALAPPDATA%\com.criatools.app\bin\` |
 | Configurações (`settings.json`) | `%APPDATA%\com.criatools.app\` |
 | Cookies enviados manualmente (`cookies.txt`) | `%APPDATA%\com.criatools.app\` |
+| Token da ponte com o Premiere (`bridge-token.txt`) | `%APPDATA%\com.criatools.app\` |
+| Painel do Premiere instalado | `%APPDATA%\Adobe\CEP\extensions\com.local.criatools\` |
 | Pré-visualização temporária | Pasta de cache do app |
 
 Ao procurar yt-dlp e ffmpeg, o app olha nesta ordem:
@@ -215,12 +238,16 @@ criatools/
 │   │   ├── convert.rs      Conversão de arquivos com progresso
 │   │   ├── download.rs     Download, recorte e conversão do vídeo
 │   │   ├── preview.rs      Proxy de 360p e frames da pré-visualização
+│   │   ├── premiere.rs     Ponte local com o painel do Premiere e instalação da extensão CEP
+│   │   ├── update.rs       Atualização automática por canal (Oficial/Dev)
 │   │   ├── ytdlp.rs        Análise do link e salvamento de thumbnail
 │   │   └── main.rs         Ponto de entrada
 │   ├── icons/              Ícones do aplicativo (provisórios)
 │   ├── capabilities/       Permissões da janela
 │   ├── tauri.conf.json     Configuração do Tauri e do instalador
 │   └── Cargo.toml          Dependências Rust
+├── premiere-cep/           Painel do Premiere Pro (CEP) e o .reg de debug
+├── .github/workflows/      Release oficial (tags) e build dev (branch dev)
 ├── package.json
 └── vite.config.js
 ```
