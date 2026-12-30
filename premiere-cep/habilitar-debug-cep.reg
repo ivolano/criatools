@@ -1,0 +1,13 @@
+Windows Registry Editor Version 5.00
+
+; Permite carregar painéis CEP não assinados (como o Criatools).
+; Dê dois cliques neste arquivo e confirme. Depois reinicie o Premiere.
+
+[HKEY_CURRENT_USER\Software\Adobe\CSXS.11]
+"PlayerDebugMode"="1"
+
+[HKEY_CURRENT_USER\Software\Adobe\CSXS.12]
+"PlayerDebugMode"="1"
+
+[HKEY_CURRENT_USER\Software\Adobe\CSXS.13]
+"PlayerDebugMode"="1"

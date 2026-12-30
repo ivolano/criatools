@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Criatools</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <span class="brand">Criatools</span>
+    <span id="conn" class="pill">verificando…</span>
+  </header>
+
+  <main>
+    <div class="card">
+      <div class="label">Último pedido</div>
+      <div id="job" class="muted">Nenhum pedido recebido.</div>
+    </div>
+
+    <div class="card">
+      <div class="label">Destino no projeto</div>
+      <code id="bin">—</code>
+    </div>
+
+    <div class="row">
+      <button id="check" class="ghost">Verificar conexão</button>
+      <button id="test" class="ghost">Testar importação</button>
+    </div>
+
+    <div id="status" class="status"></div>
+  </main>
+
+  <footer>
+    <span id="project" class="muted"></span>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
