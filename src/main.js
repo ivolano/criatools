@@ -2,7 +2,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getVersion } from '@tauri-apps/api/app';
 import { ask, open } from '@tauri-apps/plugin-dialog';
-import { check } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 
 const $ = (id) => document.getElementById(id);
@@ -27,6 +26,7 @@ const state = {
     dl: { mode: 'auto', device: 'cpu' },
     cv: { mode: 'auto', device: 'cpu' },
   },
+  updateChannel: 'oficial',
   hwCache: {}, // codec -> opções (promessa), para não testar as GPUs de novo
   hwFor: { dl: '', cv: '' }, // codec que o bloco de processamento está mostrando
 };
@@ -584,6 +584,7 @@ async function downloadVideo() {
     const out = await invoke('download_video', { req });
     setBar($('dl-bar'), 100);
     showResult($('dl-result'), `Vídeo baixado com sucesso: ${baseName(out)}`, folder, out);
+    sendToPremiere(out);
   } catch (e) {
     $('dl-progress').hidden = true;
     setStatus($('dl-status'), '');
@@ -780,6 +781,7 @@ async function convert() {
     setBar($('cv-bar'), 100);
     setStatus($('cv-status'), '');
     showResult($('cv-result'), `Convertido: ${baseName(out)}`, folder, out);
+    sendToPremiere(out);
   } catch (e) {
     setStatus($('cv-status'), String(e), 'err');
   } finally {
@@ -818,6 +820,8 @@ async function refreshSettings() {
     })
     .join('');
 
+  state.updateChannel = cfg.update_channel === 'dev' ? 'dev' : 'oficial';
+  renderUpdateChannel();
   $('cookie-status').textContent = browserStatusText(cfg, browsers);
   $('cookie-remove').hidden = !cfg.file_present;
   $('set-folder').textContent = state.folder || 'Nenhuma pasta escolhida ainda.';
@@ -825,7 +829,7 @@ async function refreshSettings() {
 
 async function saveCookieSettings(settings, okText) {
   try {
-    await invoke('save_settings', { settings });
+    await invoke('save_settings', { settings: { ...settings, update_channel: state.updateChannel } });
     await refreshSettings();
     setStatus($('cookie-msg'), okText, 'ok');
   } catch (e) {
@@ -1028,13 +1032,29 @@ function bindEvents() {
     setStatus($('cv-status'), stage);
   });
 
+  listen('update-progress', (e) => {
+    const { percent, finished } = e.payload;
+    setBar($('update-bar'), percent);
+    setUpdateMsg(finished ? 'Instalando e reiniciando...' : `Baixando a atualização... ${percent}%`);
+  });
+
+  listen('premiere-result', (e) => {
+    const { ok, imported, error } = e.payload;
+    setStatus(
+      $('premiere-msg'),
+      ok ? `Importado no Premiere: ${imported ?? 1} arquivo(s) na bin "Criatools".`
+         : `O Premiere não importou: ${error || 'erro desconhecido'}`,
+      ok ? 'ok' : 'err'
+    );
+  });
+
   listen('preview-progress', (e) => {
     const { percent, stage } = e.payload;
     if (percent < 100) setFrameMessage(`${stage} ${percent}%`);
   });
 }
 
-// ---------- atualização automática ----------
+// ---------- atualização automática (canais oficial e dev) ----------
 
 let pendingUpdate = null;
 
@@ -1044,23 +1064,63 @@ function setUpdateMsg(text, cls = 'status') {
   el.textContent = text;
 }
 
+function channelLabel(channel) {
+  return channel === 'dev' ? 'dev' : 'oficial';
+}
+
+function renderUpdateChannel() {
+  $$('[data-update-channel]').forEach((btn) => {
+    const on = btn.dataset.updateChannel === state.updateChannel;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+  $('update-channel-hint').textContent = state.updateChannel === 'dev'
+    ? 'Builds de desenvolvimento, geradas a cada mudança na branch dev. Podem quebrar; para voltar, troque para Oficial e atualize.'
+    : 'Versões testadas, publicadas na branch principal.';
+}
+
+async function setUpdateChannel(channel) {
+  if (channel === state.updateChannel) return;
+  try {
+    await invoke('set_update_channel', { channel });
+    state.updateChannel = channel;
+    pendingUpdate = null;
+    $('update-banner').hidden = true;
+    $('update-install').hidden = true;
+    renderUpdateChannel();
+    setUpdateMsg(`Canal ${channelLabel(channel)} selecionado. Verificando...`);
+    await checkForUpdate(true);
+  } catch (e) {
+    setUpdateMsg(`Não foi possível trocar o canal: ${e}`, 'status err');
+  }
+}
+
 // manual: true quando o usuário clicou em "Verificar atualizações" (mostra o resultado)
 async function checkForUpdate(manual) {
   if (manual) setUpdateMsg('Verificando...');
   try {
-    const update = await check();
+    const update = await invoke('check_update');
     if (!update) {
-      if (manual) setUpdateMsg('Você já está na versão mais recente.', 'status ok');
+      pendingUpdate = null;
+      $('update-install').hidden = true;
+      if (manual) {
+        setUpdateMsg(
+          `Você já está na versão mais recente do canal ${channelLabel(state.updateChannel)}.`,
+          'status ok'
+        );
+      }
       return;
     }
     pendingUpdate = update;
-    $('update-title').textContent = `Nova versão disponível: ${update.version}`;
-    $('update-sub').textContent = `Você está na versão ${state.version}. A atualização leva alguns instantes.`;
+    $('update-title').textContent =
+      `Nova versão disponível no canal ${channelLabel(update.channel)}: ${update.version}`;
+    $('update-sub').textContent =
+      `Você está na versão ${update.current_version}. A atualização leva alguns instantes.`;
     $('update-banner').hidden = false;
     $('update-install').hidden = false;
     if (manual) setUpdateMsg(`Versão ${update.version} disponível. Use o botão abaixo para atualizar.`, 'status ok');
   } catch (err) {
-    // na verificação automática, falhas (sem internet, repositório privado) são ignoradas em silêncio
+    // na verificação automática, falhas (sem internet, canal dev ainda sem build) são ignoradas em silêncio
     if (manual) setUpdateMsg(`Não foi possível verificar agora: ${err}`, 'status err');
   }
 }
@@ -1075,34 +1135,28 @@ async function installUpdate() {
 
   const controls = ['update-now', 'update-later', 'update-install', 'update-check'];
   controls.forEach((id) => { $(id).disabled = true; });
+  $$('[data-update-channel]').forEach((btn) => { btn.disabled = true; });
   $('update-progress').hidden = false;
   setBar($('update-bar'), 0);
   setUpdateMsg('Baixando a atualização...');
 
-  let total = 0;
-  let received = 0;
   try {
-    await pendingUpdate.downloadAndInstall((event) => {
-      if (event.event === 'Started') {
-        total = event.data.contentLength || 0;
-      } else if (event.event === 'Progress') {
-        received += event.data.chunkLength;
-        if (total) {
-          const percent = Math.round((received / total) * 100);
-          setBar($('update-bar'), percent);
-          setUpdateMsg(`Baixando a atualização... ${percent}%`);
-        }
-      } else if (event.event === 'Finished') {
-        setBar($('update-bar'), 100);
-        setUpdateMsg('Instalando e reiniciando...');
-      }
-    });
+    await invoke('install_update');
     await relaunch();
   } catch (err) {
     controls.forEach((id) => { $(id).disabled = false; });
+    $$('[data-update-channel]').forEach((btn) => { btn.disabled = false; });
     $('update-progress').hidden = true;
     setUpdateMsg(`A atualização falhou: ${err}. Tente de novo mais tarde.`, 'status err');
   }
+}
+
+// ---------- ponte com o Premiere ----------
+
+// Enfileira o arquivo para o painel importar na bin "Criatools".
+// Sem o Premiere aberto, o pedido espera na fila enquanto o app estiver aberto.
+function sendToPremiere(file) {
+  invoke('send_to_premiere', { file }).catch(() => { /* ponte indisponível: o arquivo já está salvo */ });
 }
 
 // ---------- inicialização ----------
@@ -1118,6 +1172,15 @@ async function startup() {
   $('update-install').onclick = installUpdate;
   $('update-later').onclick = () => { $('update-banner').hidden = true; };
   $('update-check').onclick = () => checkForUpdate(true);
+  $$('[data-update-channel]').forEach((btn) => {
+    btn.onclick = () => setUpdateChannel(btn.dataset.updateChannel);
+  });
+  invoke('get_update_channel')
+    .then((channel) => {
+      state.updateChannel = channel === 'dev' ? 'dev' : 'oficial';
+      renderUpdateChannel();
+    })
+    .catch(() => { /* segue no canal oficial */ });
 
   getVersion()
     .then((v) => {

@@ -46,7 +46,10 @@
         "displayLanguageSelector": false
       }
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "resources": {
+      "../premiere-cep/com.local.criatools": "premiere-cep/com.local.criatools"
+    }
   },
   "plugins": {
     "updater": {

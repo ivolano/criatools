@@ -23,6 +23,10 @@ serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # Imagens da pré-visualização enviadas ao frontend em base64
 base64 = "0.22"
+# Endpoint do canal de atualização (oficial/dev) trocado em tempo de execução
+url = "2"
+# Token aleatório da ponte com o painel do Premiere
+getrandom = "0.3"
 # Extração do ffmpeg.exe do pacote oficial
 zip = { version = "2", default-features = false, features = ["deflate"] }
 

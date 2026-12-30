@@ -265,11 +265,24 @@
           <h2>Atualizações</h2>
         </div>
         <p id="update-status" class="muted"></p>
+        <div class="seg" role="radiogroup" aria-label="Canal de atualização">
+          <button type="button" class="seg-btn active" data-update-channel="oficial" aria-pressed="true">Oficial</button>
+          <button type="button" class="seg-btn" data-update-channel="dev" aria-pressed="false">Dev</button>
+        </div>
+        <p id="update-channel-hint" class="muted hw-hint">Versões testadas, publicadas na branch principal.</p>
         <div class="btn-row">
           <button id="update-check" class="btn ghost small">Verificar atualizações</button>
           <button id="update-install" class="btn primary small" hidden>Atualizar agora</button>
         </div>
         <p id="update-msg" class="status"></p>
+      </article>
+
+      <article class="glass card-block">
+        <div class="block-head">
+          <h2>Premiere Pro</h2>
+        </div>
+        <p class="muted">O painel do Criatools é instalado e atualizado sozinho ao abrir o app (Janela → Extensões → Criatools no Premiere). Vídeos baixados e convertidos são enviados para a bin "Criatools" do projeto aberto.</p>
+        <p id="premiere-msg" class="status"></p>
       </article>
 
       <article class="glass card-block">

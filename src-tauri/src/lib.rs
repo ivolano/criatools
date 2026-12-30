@@ -2,10 +2,12 @@ mod cancel;
 mod convert;
 mod download;
 mod hw;
+mod premiere;
 mod preview;
 mod settings;
 mod setup;
 mod tools;
+mod update;
 mod ytdlp;
 
 use tauri::AppHandle;
@@ -137,6 +139,36 @@ fn remove_cookies(app: AppHandle) -> Result<(), String> {
     settings::remove(&app)
 }
 
+/// Canal de atualização escolhido: "oficial" ou "dev"
+#[tauri::command]
+fn get_update_channel(app: AppHandle) -> String {
+    settings::update_channel(&app)
+}
+
+#[tauri::command]
+fn set_update_channel(app: AppHandle, channel: String) -> Result<(), String> {
+    settings::set_update_channel(&app, &channel)
+}
+
+/// Verifica versão nova no canal escolhido; None = já está na versão do canal
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<update::UpdateInfo>, String> {
+    update::check(&app).await
+}
+
+/// Baixa e instala a atualização encontrada por check_update
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    update::install(&app).await
+}
+
+/// Enfileira um arquivo para o painel do Premiere importar na bin "Criatools".
+/// Se o Premiere estiver fechado, o pedido espera na fila enquanto o app estiver aberto.
+#[tauri::command]
+fn send_to_premiere(file: String) -> String {
+    premiere::enqueue("Criatools", vec![file])
+}
+
 /// Opções de processador/GPU para o codec pedido (testa os codificadores na primeira vez)
 #[tauri::command]
 async fn hardware_options(app: AppHandle, codec: String) -> Result<Vec<hw::HwOption>, String> {
@@ -150,6 +182,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            // Painel do Premiere: instala/atualiza a extensão CEP e sobe a
+            // ponte local. Nada aqui pode impedir o app de abrir.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || premiere::install_extension(&handle));
+            premiere::start(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             check_requirements,
             install_tool,
@@ -167,7 +207,12 @@ pub fn run() {
             detect_browsers,
             import_cookies,
             remove_cookies,
-            hardware_options
+            hardware_options,
+            get_update_channel,
+            set_update_channel,
+            check_update,
+            install_update,
+            send_to_premiere
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o CRIATOOLS");
