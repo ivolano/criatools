@@ -1,0 +1,133 @@
+name: Dev release
+
+# A cada push na branch dev, gera o instalador do Windows e atualiza a
+# pré-release fixa "dev-latest" com ele, a assinatura e o latest-dev.json
+# que o canal Dev do app consulta:
+#   https://github.com/ivolano/criatools/releases/download/dev-latest/latest-dev.json
+# É pré-lançamento, então nunca vira a "latest" do GitHub nem interfere
+# no canal oficial (latest.json da última release publicada).
+# A versão é 0.4.0-dev.<número da execução>, aplicada só durante o build.
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Uma build dev por vez, para duas publicações não disputarem a pré-release.
+concurrency:
+  group: dev-release
+  cancel-in-progress: false
+
+jobs:
+  windows-installer-dev:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache do Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Instalar dependências do projeto
+        run: npm ci
+
+      - name: Aplicar a versão dev (só neste build)
+        shell: pwsh
+        run: |
+          $version = "0.4.0-dev.$env:GITHUB_RUN_NUMBER"
+          "DEV_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Versão dev: $version"
+
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $pkg.version = $version
+          $pkg | ConvertTo-Json -Depth 10 | Set-Content package.json -Encoding utf8
+
+          $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $conf.version = $version
+          $conf | ConvertTo-Json -Depth 20 | Set-Content src-tauri/tauri.conf.json -Encoding utf8
+
+          (Get-Content src-tauri/Cargo.toml -Raw) -replace '(?m)^version = ".*"$', "version = `"$version`"" |
+            Set-Content src-tauri/Cargo.toml -Encoding utf8
+
+      - name: Gerar o instalador assinado
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build
+
+      - name: Gerar o latest-dev.json do canal dev
+        shell: pwsh
+        run: |
+          $nsis = "src-tauri/target/release/bundle/nsis"
+          $installer = Get-ChildItem "$nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $installer) { throw "Instalador não encontrado em $nsis" }
+          $signatureFile = "$($installer.FullName).sig"
+          if (-not (Test-Path $signatureFile)) { throw "Assinatura não encontrada: $signatureFile" }
+          $signature = (Get-Content $signatureFile -Raw).Trim()
+          $url = "https://github.com/${{ github.repository }}/releases/download/dev-latest/$($installer.Name)"
+          $platform = @{ signature = $signature; url = $url }
+          $manifest = [ordered]@{
+            version   = $env:DEV_VERSION
+            notes     = "Build de desenvolvimento gerada a partir da branch dev (commit ${{ github.sha }})."
+            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = [ordered]@{
+              "windows-x86_64"      = $platform
+              "windows-x86_64-nsis" = $platform
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 10 | Set-Content latest-dev.json -Encoding utf8
+          "INSTALLER=$($installer.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SIGNATURE=$signatureFile" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Get-Content latest-dev.json
+
+      - name: Publicar na pré-release dev-latest
+        shell: pwsh
+        run: |
+          $notes = @"
+          Build de desenvolvimento do CRIATOOLS, gerada automaticamente a cada push na branch ``dev``.
+
+          Versão: **$env:DEV_VERSION** (commit ${{ github.sha }})
+
+          Para receber pelo app: **Configurações > Atualizações > Dev**. Para voltar à versão oficial: troque para **Oficial** e atualize.
+
+          Requisito: Windows 10 ou 11 com WebView2 (normalmente já instalado).
+          "@
+
+          # A tag fixa dev-latest acompanha o commit mais recente da branch dev.
+          git tag -f dev-latest $env:GITHUB_SHA
+          git push origin refs/tags/dev-latest --force
+
+          gh release view dev-latest *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create dev-latest --prerelease --title "CRIATOOLS dev $env:DEV_VERSION" --notes $notes
+          } else {
+            gh release edit dev-latest --prerelease --title "CRIATOOLS dev $env:DEV_VERSION" --notes $notes
+          }
+
+          gh release upload dev-latest $env:INSTALLER $env:SIGNATURE latest-dev.json --clobber
+
+          # Apaga instaladores de builds dev anteriores (o nome muda a cada versão).
+          $keep = @([IO.Path]::GetFileName($env:INSTALLER), [IO.Path]::GetFileName($env:SIGNATURE), "latest-dev.json")
+          $assets = gh release view dev-latest --json assets --jq ".assets[].name"
+          foreach ($asset in $assets) {
+            if ($keep -notcontains $asset) {
+              gh release delete-asset dev-latest $asset --yes
+            }
+          }
