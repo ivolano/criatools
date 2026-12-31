@@ -113,11 +113,15 @@ pub fn prepare(app: &AppHandle, url: &str, id: &str) -> Result<String, String> {
 /// Extrai um frame do proxy no tempo pedido e devolve como data URL JPEG.
 pub fn frame_at(app: &AppHandle, path: &str, seconds: f64) -> Result<String, String> {
     let root = cache_root(app)?;
-    let file = PathBuf::from(path);
-    // Só aceita arquivos do próprio cache: o frontend não pode apontar para outros caminhos
-    if !file.starts_with(&root) {
+    // Só aceita arquivos do próprio cache. Os caminhos são resolvidos antes da comparação,
+    // senão "pasta-do-cache\..\..\outro" passaria só por começar com a pasta do cache.
+    let real_root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+    let real_file = std::fs::canonicalize(PathBuf::from(path))
+        .map_err(|_| "arquivo não encontrado no cache de pré-visualização".to_string())?;
+    if !real_file.starts_with(&real_root) {
         return Err("arquivo fora do cache de pré-visualização".to_string());
     }
+    let file = real_file;
 
     let ffmpeg = tools::resolve(app, "ffmpeg");
     let out = tools::command(&ffmpeg)

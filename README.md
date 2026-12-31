@@ -1,6 +1,6 @@
 # **CRIATOOLS**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-0.3.0-2da44e)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-0.3.1-2da44e)
 ![Status](https://img.shields.io/badge/status-em%20desenvolvimento-cf222e)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows-2da44e)
 
@@ -156,6 +156,8 @@ O instalador NSIS é gerado em `src-tauri/target/release/bundle/nsis/`. Ele inst
 
 O app verifica novas versões ao abrir e pelo botão em **Configurações > Atualizações**. A chave pública e o endereço de atualização já estão configurados em `src-tauri/tauri.conf.json`.
 
+Na mesma tela dá para escolher o **canal de atualização**: **Oficial** (padrão, versões testadas publicadas na branch principal) ou **Dev** (pré-lançamentos gerados a cada mudança na branch `dev`, para teste — podem quebrar). A escolha fica salva nas configurações. Para voltar do Dev ao Oficial, troque o canal para Oficial e atualize: o app oferece a versão oficial mesmo com número menor que a dev instalada.
+
 Para que o GitHub consiga assinar a release, são necessários dois segredos, criados uma única vez em **Settings > Secrets and variables > Actions**:
 
 - `TAURI_SIGNING_PRIVATE_KEY`: conteúdo do arquivo `criatools.key`, gerado com `npm run tauri signer generate -- -w %USERPROFILE%\.tauri\criatools.key`;
@@ -294,6 +296,10 @@ O autor tem conhecimento de programação e acompanhou cada etapa. O processo ta
 - Sem certificado de assinatura digital, o Windows exibe aviso do SmartScreen na instalação.
 
 ## Histórico de versões
+
+### 0.3.1
+
+- Seletor de canal de atualização **Oficial/Dev** em Configurações > Atualizações, para testar as builds de desenvolvimento e voltar à versão oficial pelo próprio app.
 
 ### 0.3.0
 

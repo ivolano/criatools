@@ -1,6 +1,6 @@
 [package]
 name = "criatools"
-version = "0.3.0"
+version = "0.3.1"
 description = "CRIATOOLS: download de vídeos com recorte e conversão"
 edition = "2021"
 rust-version = "1.77.2"
