@@ -6,6 +6,7 @@ mod preview;
 mod settings;
 mod setup;
 mod tools;
+mod update;
 mod ytdlp;
 
 use tauri::AppHandle;
@@ -137,6 +138,29 @@ fn remove_cookies(app: AppHandle) -> Result<(), String> {
     settings::remove(&app)
 }
 
+/// Canal de atualização escolhido: "oficial" ou "dev"
+#[tauri::command]
+fn get_update_channel(app: AppHandle) -> String {
+    settings::update_channel(&app)
+}
+
+#[tauri::command]
+fn set_update_channel(app: AppHandle, channel: String) -> Result<(), String> {
+    settings::set_update_channel(&app, &channel)
+}
+
+/// Verifica versão nova no canal escolhido; None = já está na versão do canal
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<update::UpdateInfo>, String> {
+    update::check(&app).await
+}
+
+/// Baixa e instala a atualização encontrada por check_update
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    update::install(&app).await
+}
+
 /// Opções de processador/GPU para o codec pedido (testa os codificadores na primeira vez)
 #[tauri::command]
 async fn hardware_options(app: AppHandle, codec: String) -> Result<Vec<hw::HwOption>, String> {
@@ -167,7 +191,11 @@ pub fn run() {
             detect_browsers,
             import_cookies,
             remove_cookies,
-            hardware_options
+            hardware_options,
+            get_update_channel,
+            set_update_channel,
+            check_update,
+            install_update
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o CRIATOOLS");

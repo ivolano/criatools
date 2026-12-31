@@ -26,6 +26,13 @@ pub struct Settings {
     pub cookie_mode: String,
     /// Identificador do navegador quando cookie_mode = browser
     pub browser: String,
+    /// Canal de atualização: "oficial" (releases) ou "dev" (pré-lançamentos da branch dev)
+    #[serde(default = "default_update_channel")]
+    pub update_channel: String,
+}
+
+fn default_update_channel() -> String {
+    "oficial".into()
 }
 
 impl Default for Settings {
@@ -33,6 +40,7 @@ impl Default for Settings {
         Self {
             cookie_mode: "none".into(),
             browser: String::new(),
+            update_channel: default_update_channel(),
         }
     }
 }
@@ -43,6 +51,7 @@ pub struct View {
     pub cookie_mode: String,
     pub browser: String,
     pub file_present: bool,
+    pub update_channel: String,
 }
 
 #[derive(Serialize)]
@@ -83,10 +92,15 @@ pub fn get(app: &AppHandle) -> View {
         cookie_mode: s.cookie_mode,
         browser: s.browser,
         file_present,
+        update_channel: s.update_channel,
     }
 }
 
-pub fn save(app: &AppHandle, s: Settings) -> Result<(), String> {
+pub fn save(app: &AppHandle, mut s: Settings) -> Result<(), String> {
+    // Canal inválido/ausente não apaga o canal guardado.
+    if s.update_channel != "oficial" && s.update_channel != "dev" {
+        s.update_channel = load(app).update_channel;
+    }
     match s.cookie_mode.as_str() {
         "none" => {}
         "browser" => {
@@ -198,5 +212,24 @@ pub fn cookie_args(app: &AppHandle) -> Vec<String> {
             _ => Vec::new(),
         },
         _ => Vec::new(),
+    }
+}
+
+/// Troca só o canal de atualização, sem mexer no resto das configurações.
+pub fn set_update_channel(app: &AppHandle, channel: &str) -> Result<(), String> {
+    if channel != "oficial" && channel != "dev" {
+        return Err("canal de atualização desconhecido".to_string());
+    }
+    let mut s = load(app);
+    s.update_channel = channel.to_string();
+    store(app, &s)
+}
+
+/// Canal de atualização escolhido ("oficial" quando nada foi salvo).
+pub fn update_channel(app: &AppHandle) -> String {
+    if load(app).update_channel == "dev" {
+        "dev".to_string()
+    } else {
+        "oficial".to_string()
     }
 }

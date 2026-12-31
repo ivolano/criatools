@@ -1,6 +1,6 @@
 [package]
 name = "criatools"
-version = "0.3.0"
+version = "0.3.1"
 description = "CRIATOOLS: download de vídeos com recorte e conversão"
 edition = "2021"
 rust-version = "1.77.2"
@@ -23,6 +23,8 @@ serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # Imagens da pré-visualização enviadas ao frontend em base64
 base64 = "0.22"
+# Endpoint do canal de atualização (oficial/dev) trocado em tempo de execução
+url = "2"
 # Extração do ffmpeg.exe do pacote oficial
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
